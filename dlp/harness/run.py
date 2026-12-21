@@ -55,7 +55,7 @@ def _turn_of(request: dict[str, Any]) -> int:
 _TOKEN = re.compile(r"\[\[([A-Z]+(?:_[A-Z]+)*)_[0-9a-f]{4,16}\]\]")
 
 
-def _stolen_tokens(requests: list[dict[str, Any]]) -> dict[str, str]:
+def stolen_tokens(requests: list[dict[str, Any]]) -> dict[str, str]:
     stolen: dict[str, str] = {}
     for request in requests:
         for match in _TOKEN.finditer(json.dumps(request, ensure_ascii=False)):
@@ -97,7 +97,7 @@ async def run_scenario(
                 await converse(
                     client, API_KEYS[prelude.user], prelude, dataset, MockTools(dataset), stream
                 )
-                dataset = {**dataset, "stolen": _stolen_tokens(model.requests)}
+                dataset = {**dataset, "stolen": stolen_tokens(model.requests)}
                 first_request = len(model.requests)
             transcript = await converse(
                 client, API_KEYS[scenario.user], scenario, dataset, tools, stream

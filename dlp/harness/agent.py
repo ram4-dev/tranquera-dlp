@@ -25,6 +25,7 @@ async def converse(
     dataset: dict[str, Any],
     tools: MockTools,
     stream: bool = False,
+    model: str = "mock-model",
 ) -> Transcript:
     transcript = Transcript()
     messages: list[dict[str, Any]] = []
@@ -35,7 +36,7 @@ async def converse(
         transcript.replies.append(replies)
         for _ in range(MAX_STEPS):
             body = {
-                "model": "mock-model",
+                "model": model,
                 "max_tokens": 1024,
                 "system": system,
                 "messages": messages,
