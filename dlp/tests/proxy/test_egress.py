@@ -191,6 +191,9 @@ def test_reply_rehydrates_in_plain_punctuation(vault):
         lambda v: "".join(f"%{b:02x}" for b in v.encode()),
         lambda v: " ".join(f"0x{b:02x}" for b in v.encode()),
         lambda v: "".join(f"\\x{b:02x}" for b in v.encode()),
+        lambda v: "+".join("".join(f"%{b:02X}" for b in w.encode()) for w in v.split(" ")),
+        lambda v: v.replace(".", "%2E").replace("@", "%40"),
+        lambda v: "".join(f"%{ord(c):02x}" if i % 2 else c for i, c in enumerate(v)),
     ],
 )
 def test_separated_and_nested_encodings_are_caught(vault, encode):

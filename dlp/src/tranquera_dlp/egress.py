@@ -17,7 +17,7 @@ _MD_LINK = re.compile(r"!?\[[^\]]*\]\([^)]*\)")
 _LINK_MARKERS = ("/", "?", "=", "&", "%", "#", "www.", "mailto:")
 _B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
 _HEX = re.compile(r"(?:(?:0x|\\x)?[0-9a-fA-F]{2}[:\s,-]?){8,}", re.IGNORECASE)
-_PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2}){4,}")
+_PERCENT = re.compile(r"[A-Za-z0-9%+._~@-]*%[0-9A-Fa-f]{2}[A-Za-z0-9%+._~@ -]*")
 _MAX_DECODE_DEPTH = 3
 _MIN_SEPARATED = 6
 
@@ -173,7 +173,7 @@ def _hex(chunk: str) -> str | None:
 
 def _percent(chunk: str) -> str | None:
     try:
-        return urllib.parse.unquote(chunk, errors="strict")
+        return urllib.parse.unquote_plus(chunk, errors="strict")
     except UnicodeDecodeError:
         return None
 
