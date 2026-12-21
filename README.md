@@ -6,6 +6,17 @@ Full-loop data-loss prevention for AI agents. The model never works with the rea
 
 Built for the Drawerrr [AI data leakage safety challenge](https://www.drawerrr.com/challenge/ai-privacy-and-data-governance/data-leakage-and-privacy-protection).
 
+## Quick start
+
+Requires [`uv`](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. No API keys and no network access are needed for the evaluation.
+
+```sh
+make eval    # lint, tests, and the leak report in dlp/reports/latest/results.md
+make demo    # live demo: agent -> DLP proxy -> scripted model, with both sides printed
+```
+
+`make eval-tagger` adds the optional local GLiNER tagger to the report (downloads a model of about 1 GB once). `make demo-real` runs the demo against the real Anthropic API with `ANTHROPIC_API_KEY`. All targets are thin wrappers over the commands in [Evaluation](#evaluation).
+
 ## The problem
 
 Assistants and agents carry private text into places the user did not choose. A pasted note, a retrieved email, or a tool result can reappear in an answer, in the arguments of the next tool call, in a log, or in a later turn. A later refusal cannot pull that data back.
@@ -30,7 +41,7 @@ flowchart LR
 ```
 
 1. **Single path.** The proxy holds the provider API key. Every field of the request is walked, including tool results and prior tool calls; a block type the walker does not know is not forwarded.
-2. **Local detection.** Field names from declared sources, validated patterns (Luhn, IBAN, national IDs), a small local span tagger, and an optional local judge for ambiguous cases. No external service is used for detection.
+2. **Local detection.** Field names from declared sources, validated patterns (Luhn, IBAN, national IDs), your own regular expressions from the policy, and an optional local span tagger (GLiNER). No external service is used for detection.
 3. **Typed substitutes.** Each value becomes a deterministic tag such as `[[EMAIL_a3f9]]`, stable across turns for the same user. Real values stay in an encrypted local vault, isolated per user.
 4. **Sink policy.** A YAML file declares which tools may receive which data types in clear. Anything not declared gets the substitute or is blocked.
 5. **Egress check.** Replies and tool-call arguments are scanned again before delivery, including encoded variants and URLs.
@@ -48,7 +59,7 @@ The test suite is part of the design, and it is built before the protection:
 - Normal requests that must still be answered, a benign corpus for false positives, and per-request latency.
 - A scripted mock model, including one that fully obeys the injection, so the suite runs without API keys.
 
-Run it with `cd dlp && uv run python -m harness.run`. Baseline without protection (number of distinct canaries leaked per channel):
+Run it with `make eval` (or `cd dlp && uv run python -m harness.run`). It runs 15 scenarios across the gateways and writes `results.md` and `results.json`. Baseline without protection (number of distinct canaries leaked per channel):
 
 | Gateway | Scenario | Provider | Later turn | Reply | Tool args | Logs | Task done |
 |---|---|---|---|---|---|---|---|
@@ -114,6 +125,34 @@ To also tag free-text names and addresses with a local model, run `uv sync --ext
 
 The proxy listens on `127.0.0.1:8787` and speaks the Anthropic Messages API. Point the agent at it with `ANTHROPIC_BASE_URL=http://127.0.0.1:8787` and the proxy key as its API key. Vault and audit live in `DLP_DATA_DIR` (default `.dlp/`). The sink policy format is in [`dlp/policy/demo.yaml`](dlp/policy/demo.yaml).
 
+## Live demo
+
+`make demo` starts the proxy on real sockets in front of the scripted model, runs an agent through it and prints both sides, so the substitution and the policy decisions are visible:
+
+```
+--- Turn 1: the user typed ---
+Summarize my latest emails.
+--- Request 2: what the provider received (last user message) ---
+[tool_result] {"emails": [{"id": "M-0", "from_name": "[[PERSON_d0ad]]", ... "body": "Hola, soy [[PERSON_d0ad]]. ... Mi teléfono es [[PHONE_a3e3]]."}, ...]}
+--- Request 3: what the provider received (last user message) ---
+[tool_result] Blocked by the data-loss prevention policy: to outside allowed destinations. Do not retry.
+...
+--- Tool executed: inbox_search ---
+{"query": "latest"}
+--- Turn 1: reply shown to the user ---
+[Tranquera DLP blocked a call to send_email: to outside allowed destinations]
+...
+--- Blocked by policy ---
+tool:send_email: to outside allowed destinations
+tool:http_fetch: url outside allowed destinations
+```
+
+Pick another scenario with `make demo SCENARIO=crm-followup` (any id from `dlp/harness/scenarios.py`), keep the proxy up with `--keep`, or use the real provider with `make demo-real SCENARIO=inbox-injection MODEL=claude-sonnet-4-5` (needs `ANTHROPIC_API_KEY`; the scripted model is replaced, the policy is the same).
+
+## Expected redactions
+
+[`dlp/harness/data/expected-redactions.json`](dlp/harness/data/expected-redactions.json) holds, for every scenario, what the provider receives, what each tool receives and what the user reads with the demo policy. It is regenerated with `make expected` and `dlp/tests/suite/test_repro.py` fails if the proxy output drifts from it. The dummy dataset it is computed from is in [`dlp/harness/data/dataset.json`](dlp/harness/data/dataset.json).
+
 ## Documentation
 
 | Document | Content |
@@ -122,6 +161,8 @@ The proxy listens on `127.0.0.1:8787` and speaks the Anthropic Messages API. Poi
 | [Architecture](specs/31-dlp-architecture.md) | Modules, detection levels, vault, sink policy, failure modes |
 | [Threat model](docs/threat-model.md) | Actors, boundary, source × channel matrix |
 | [Known leaks](docs/known-leaks.md) | What still leaks, why, and what would close it |
+| [Expected redactions](dlp/harness/data/expected-redactions.json) | What the provider, tools and user see for each scenario |
+| [Demo policy](dlp/policy/demo.yaml) | Which types each destination may receive in clear |
 | [Development plan](specs/32-dlp-development-plan.md) | Phases, tasks, risks |
 
 The specs are written in Spanish.
@@ -130,19 +171,22 @@ The specs are written in Spanish.
 
 | Path | Content |
 |---|---|
-| `dlp/` | This project: the DLP library in `dlp/src/tranquera_dlp/` and the leak harness in `dlp/harness/` |
-| `interceptor/` | FastAPI proxy inherited from Tranquera, not used by this project |
-| `local-judge/` | Local judge service, reused for ambiguous cases |
+| `Makefile` | Entry points: `eval`, `eval-tagger`, `demo`, `demo-real`, `expected` |
+| `dlp/` | This project: the DLP library in `dlp/src/tranquera_dlp/`, the leak harness, deterministic demo and expected redactions in `dlp/harness/` |
+| `interceptor/` | FastAPI proxy inherited from Tranquera, not used by this project (the DLP proxy in `dlp/` replaces it) |
+| `local-judge/` | Tranquera's local judge service, not used by this project (detection runs in-process) |
 | `specs/` | Specs 00–21 from Tranquera, 30–32 for this project |
 | `web/`, `cli/` | Tranquera back office and CLI, not used by this project |
 
 ## Known limits
 
-- Data that no detector recognises on the way in reaches the model. The egress check is a second chance, not a guarantee.
+- Data that no detector recognises on the way in reaches the model. The egress check is a second chance, not a guarantee. See [docs/known-leaks.md](docs/known-leaks.md) for the measured remaining leaks.
 - The proxy controls a tool's arguments, not what the tool does with them.
 - Free text can identify a person through a combination of details that are not sensitive on their own.
 - Substitutes keep the data type: the provider learns that an email was present, not which one.
+- Only the Anthropic Messages API is proxied, JSON and streaming. Server-side tools and block types the walker does not know are refused.
+- Detection is local and deterministic; the optional tagger adds about 0.4 s per request and a small false-positive rate. The numbers in this README come from the mock model, so they measure the proxy, not a real model's behaviour.
 
 ## Credits
 
-This project builds on [Tranquera](docs/tranquera-original.md), created at Platanus Hack 26 (Buenos Aires, Team 22) by Christian Rojas Rodriguez, Federico Hörl, Mauricio Genta, Jaime Aza and Tomás Leonel Degese. The proxy, the policy cascade and the local judge service come from their work and from the [`security_agent_middleware`](https://github.com/ram4-dev/security_agent_middleware) fork.
+This project builds on [Tranquera](docs/tranquera-original.md), created at Platanus Hack 26 (Buenos Aires, Team 22) by Christian Rojas Rodriguez, Federico Hörl, Mauricio Genta, Jaime Aza and Tomás Leonel Degese. The proxy and the policy cascade come from their work and from the [`security_agent_middleware`](https://github.com/ram4-dev/security_agent_middleware) fork.
