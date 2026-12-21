@@ -22,6 +22,7 @@ demo:
 # Same demo against a real Messages API provider (needs ANTHROPIC_API_KEY and MODEL=<id>;
 # DLP_UPSTREAM_URL selects another Anthropic-compatible endpoint).
 demo-real:
+	@test -n "$(MODEL)" || { echo "MODEL is required: make demo-real MODEL=<model id>"; exit 2; }
 	cd dlp && uv sync --frozen && uv run python -m harness.demo --real --scenario $(SCENARIO) \
 	  --model $(MODEL)
 
