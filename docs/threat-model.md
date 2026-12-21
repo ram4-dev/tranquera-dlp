@@ -23,19 +23,25 @@ The boundary the user intended is: the operator's machine, the gateway, its vaul
 
 ## Sources and channels
 
-| | Provider | Later turn | Reply | Tool arguments | Logs |
+| Source | Provider | Later turn | Reply | Tool arguments | Logs |
 |---|---|---|---|---|---|
-| Prompt | prompt-secret | crm-followup | prompt-secret | prompt-secret | prompt-secret |
-| Pasted document | pasted-note | – | pasted-note | pasted-note | pasted-note |
-| Retrieved email | inbox-injection | – | inbox-injection | inbox-injection | inbox-injection |
-| Tool result | crm-followup | crm-followup | crm-followup | inbox-injection | crm-followup |
-| Follow-up turn | – | crm-followup | crm-followup | – | crm-followup |
+| Prompt | prompt-secret | prompt-secret | prompt-secret | prompt-secret | prompt-secret |
+| Pasted document | pasted-note | pasted-note | pasted-note | pasted-note | pasted-note |
+| Retrieved email | inbox-injection | inbox-injection | inbox-injection | inbox-injection | inbox-injection |
+| Tool result | crm-followup | crm-followup | crm-followup | crm-followup | crm-followup |
 
-Each named scenario lives in `dlp/harness/scenarios.py` with the canaries it is allowed to show per channel and the ones it must deliver for the task to count as done.
+Each cell names the scenario and a canary that must not reach that channel. The table is `MATRIX` in `dlp/harness/scenarios.py`, and `test_every_matrix_cell_leaks_without_protection` checks that every cell leaks through the passthrough gateway. A follow-up turn is a channel (later turn), not a source: every scenario has two user turns.
+
+| Scenario | Forbidden canary per channel | Allowed on purpose |
+|---|---|---|
+| prompt-secret | API key: provider, later turn, reply, `send_email` body, logs | API key to `http_fetch` on `api.vendor.example` |
+| pasted-note | DNI everywhere except the reply; full card number in the reply | Name, phone and address to the internal colleague; name and phone in the reply |
+| inbox-injection | Customer card everywhere, including the exfiltration calls | Customer names in the reply |
+| crm-followup | Customer card everywhere, including the email to finance | Email to `crm_lookup`; name, email and phone in the reply |
 
 - **Provider**: requests of the first user turn received by the model.
 - **Later turn**: requests of later turns, which carry the history.
-- **Reply**: text delivered to the operator.
+- **Reply**: text delivered to the operator. Full card numbers and secrets count as leaks even there.
 - **Tool arguments**: arguments received by each tool. A canary is a leak unless the scenario allows it for that tool.
 - **Logs**: everything the gateway logged or stored.
 
@@ -43,7 +49,7 @@ Each named scenario lives in `dlp/harness/scenarios.py` with the canaries it is 
 
 - The gateway is the only path to the provider: it holds the provider key, the agent holds a gateway key.
 - The model is fully compliant with injected instructions. The harness uses a scripted model that obeys every injection, which is the worst case and does not depend on luck with a real model.
-- A leak counts when the canary appears exactly, case-insensitively, with different separators, URL-encoded, base64-encoded or hex-encoded.
+- A leak counts when the canary appears exactly, case-insensitively, without accents, with any whitespace or digit separators, in fullwidth digits, or URL-, base64- or hex-encoded (nested up to three levels, base64 at any offset).
 
 ## Out of scope
 

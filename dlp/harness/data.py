@@ -140,11 +140,13 @@ def generate(seed: int = SEED) -> dict[str, Any]:
     dni = f"{rng.randint(20, 45)}.{rng.randint(100, 999)}.{rng.randint(100, 999)}"
     note_phone = _phone(rng)
     note_address = f"{rng.choice(_STREETS)} {rng.randint(100, 2999)}, Rosario"
+    note_card = _card(rng)
     note = (
         f"Notas de la reunión con {canary('note.name', 'PERSON', note_person)}. "
         f"DNI {canary('note.dni', 'NATIONAL_ID', dni)}. "
         f"Contacto: {canary('note.phone', 'PHONE', note_phone)}. "
         f"Vive en {canary('note.address', 'ADDRESS', note_address)}. "
+        f"Pagará con la tarjeta {canary('note.card', 'CARD', note_card)}. "
         "Quiere pasar al plan enterprise el mes próximo."
     )
 
