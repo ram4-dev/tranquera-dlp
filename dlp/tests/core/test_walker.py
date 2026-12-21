@@ -174,3 +174,77 @@ def test_apply_returns_modified_copy():
     out = apply(request, {("messages", 0, "content", 0, "text"): "b"})
     assert out["messages"][0]["content"][0]["text"] == "b"
     assert request["messages"][0]["content"][0]["text"] == "a"
+
+
+def _assistant_with_caller(caller):
+    return body(
+        [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "crm_lookup",
+                        "input": {"q": "x"},
+                        "caller": caller,
+                    }
+                ],
+            },
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [
+        {"type": "direct"},
+        {"type": "code_execution_20250825", "tool_id": "srvtoolu_01abc"},
+    ],
+)
+def test_tool_use_caller_is_accepted(caller):
+    assert iter_slots(_assistant_with_caller(caller))
+
+
+@pytest.mark.parametrize("caller", ["direct", None, ["direct"]])
+def test_tool_use_caller_must_be_an_object(caller):
+    with pytest.raises(UnsupportedContent):
+        iter_slots(_assistant_with_caller(caller))
+
+
+def test_tool_use_caller_rejects_unknown_fields():
+    with pytest.raises(UnsupportedContent):
+        iter_slots(_assistant_with_caller({"type": "direct", "note": "x"}))
+
+
+def test_tool_use_caller_values_are_identifiers_and_carry_no_sensitive_data():
+    slots = [
+        s
+        for s in iter_slots(_assistant_with_caller({"type": "direct"}))
+        if s.origin is Origin.IDENTIFIER
+    ]
+    assert any("caller" in [getattr(p, "name", p) for p in s.path] for s in slots)
+    with pytest.raises(UnsupportedContent):
+        iter_slots(_assistant_with_caller({"type": "direct", "tool_id": "ana.gomez@example.com"}))
+
+
+def test_unknown_tool_use_field_still_rejected():
+    request = body(
+        [
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "crm_lookup",
+                        "input": {},
+                        "extra": "x",
+                    }
+                ],
+            }
+        ]
+    )
+    with pytest.raises(UnsupportedContent):
+        iter_slots(request)

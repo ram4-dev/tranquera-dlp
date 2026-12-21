@@ -103,6 +103,8 @@ _SAFE_LABELS = {
     "description",
     "input_schema",
     "user_id",
+    "caller",
+    "tool_id",
     "budget_tokens",
     "disable_parallel_tool_use",
     "ttl",
@@ -110,7 +112,7 @@ _SAFE_LABELS = {
 }
 _BLOCK_KEYS = {
     "text": {"type", "text", "cache_control", "citations"},
-    "tool_use": {"type", "id", "name", "input", "cache_control"},
+    "tool_use": {"type", "id", "name", "input", "cache_control", "caller"},
     "tool_result": {"type", "tool_use_id", "content", "is_error", "cache_control"},
     "thinking": {"type", "thinking", "signature"},
     "document": {"type", "source", "title", "context", "citations", "cache_control"},
@@ -324,6 +326,8 @@ def _walk_block(
     if kind == "tool_use":
         _ident(block.get("id"), (*path, "id"), slots)
         _ident(block.get("name"), (*path, "name"), slots)
+        if "caller" in block:
+            _walk_caller(block["caller"], (*path, "caller"), slots)
         if not isinstance(block.get("input"), dict):
             raise UnsupportedContent((*path, "input"), "tool_use input is not an object")
         _walk_value(block["input"], (*path, "input"), Origin.TOOL_USE_INPUT, block["name"], slots)
@@ -341,6 +345,15 @@ def _walk_block(
         slots.append(Slot((*path, "thinking"), Origin.THINKING, _text(block, "thinking", path)))
     else:
         _walk_document(block, path, slots)
+
+
+def _walk_caller(value: Any, path: Path, slots: list[Slot]) -> None:
+    if not isinstance(value, dict):
+        raise UnsupportedContent(path, "caller is not an object")
+    _keys(value, {"type", "tool_id"}, path, "unknown caller field")
+    _ident(value.get("type"), (*path, "type"), slots)
+    if "tool_id" in value:
+        _ident(value["tool_id"], (*path, "tool_id"), slots)
 
 
 def _walk_tool_result(content: Any, path: Path, name: str | None, slots: list[Slot]) -> None:

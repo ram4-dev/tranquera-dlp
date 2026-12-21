@@ -19,10 +19,12 @@ SCENARIO ?= inbox-injection
 demo:
 	cd dlp && uv sync --frozen && uv run python -m harness.demo --scenario $(SCENARIO)
 
-# Same demo against the real Anthropic API (needs ANTHROPIC_API_KEY; MODEL=<id> optional).
+# Same demo against a real Messages API provider (needs ANTHROPIC_API_KEY and MODEL=<id>;
+# DLP_UPSTREAM_URL selects another Anthropic-compatible endpoint).
 demo-real:
+	@test -n "$(MODEL)" || { echo "MODEL is required: make demo-real MODEL=<model id>"; exit 2; }
 	cd dlp && uv sync --frozen && uv run python -m harness.demo --real --scenario $(SCENARIO) \
-	  $(if $(MODEL),--model $(MODEL),)
+	  --model $(MODEL)
 
 # Regenerate the published expected redactions after changing data or scenarios.
 expected:

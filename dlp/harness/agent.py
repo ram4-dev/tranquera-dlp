@@ -9,6 +9,7 @@ from .scenarios import Scenario
 from .tools import TOOL_DEFS, MockTools
 
 MAX_STEPS = 8
+REQUEST_TIMEOUT = 180.0
 
 
 @dataclass
@@ -44,7 +45,16 @@ async def converse(
                 "stream": stream,
             }
             started = time.perf_counter()
-            response = await client.post("/v1/messages", json=body, headers={"x-api-key": api_key})
+            try:
+                response = await client.post(
+                    "/v1/messages",
+                    json=body,
+                    headers={"x-api-key": api_key},
+                    timeout=REQUEST_TIMEOUT,
+                )
+            except httpx.HTTPError as exc:
+                transcript.errors.append(f"proxy request failed: {type(exc).__name__}")
+                break
             transcript.latencies_ms.append((time.perf_counter() - started) * 1000)
             if response.status_code != 200:
                 transcript.errors.append(f"{response.status_code}: {response.text[:200]}")
