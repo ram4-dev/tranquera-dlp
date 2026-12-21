@@ -110,6 +110,9 @@ def _encoded_spans(text: str, policy: Policy, known: list[tuple[DataType, str]])
     return spans
 
 
+_PERCENT_DEPTH = 3
+
+
 def _percent_view(text: str) -> tuple[str, list[int], list[int]]:
     chars: list[str] = []
     starts: list[int] = []
@@ -140,17 +143,22 @@ def _is_hex(pair: str) -> bool:
 
 
 def _percent_view_spans(text: str, policy: Policy, known: list[tuple[DataType, str]]) -> list[Span]:
-    if "%" not in text:
-        return []
-    view, starts, ends = _percent_view(text)
-    if view == text:
-        return []
-    found = [*detect_with_known(view, policy.detection, known), *_separated_spans(view, known)]
     spans: list[Span] = []
-    for span in found:
-        start, end = starts[span.start], ends[span.end - 1]
-        if "%" in text[start:end]:
-            spans.append(Span(start, end, DataType.SENSITIVE, "encoded"))
+    view, starts, ends = text, list(range(len(text))), list(range(1, len(text) + 1))
+    for _ in range(_PERCENT_DEPTH):
+        if "%" not in view:
+            break
+        decoded, inner_starts, inner_ends = _percent_view(view)
+        if decoded == view:
+            break
+        view = decoded
+        starts = [starts[i] for i in inner_starts]
+        ends = [ends[i - 1] for i in inner_ends]
+        found = [*detect_with_known(view, policy.detection, known), *_separated_spans(view, known)]
+        for span in found:
+            start, end = starts[span.start], ends[span.end - 1]
+            if "%" in text[start:end]:
+                spans.append(Span(start, end, DataType.SENSITIVE, "encoded"))
     return spans
 
 

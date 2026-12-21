@@ -231,6 +231,10 @@ def test_undeclared_argument_blocks_call(vault):
         (DataType.PHONE, "+54 11 4567-8901", "+54 11 4567-89%301"),
         (DataType.CARD, CARD, "4111 1111 %311%31%31 1111"),
         (DataType.PERSON, "Zoé Canary", "Zo%C3%A9%20Canary"),
+        (DataType.PERSON, "Zoe Canary", "Zoe Ca%256Eary"),
+        (DataType.PERSON, "Zoe Canary", "Zoe/Ca%256Eary"),
+        (DataType.PHONE, "+54 11 4567-8901", "+54 11 4567-89%2530%2531"),
+        (DataType.PERSON, "Zoe Canary", "Zoe Ca%25256Eary"),
     ],
 )
 def test_escapes_after_a_literal_separator_are_caught(vault, type, value, payload):
