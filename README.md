@@ -2,7 +2,7 @@
 
 Full-loop data-loss prevention for AI agents. The model never works with the real value: it works with typed substitutes, and giving the real value back is a policy decision made per destination.
 
-> **Status: in development.** The proxy (ingress substitution, egress check, sink policy and audit) is implemented in `dlp/src/tranquera_dlp/`, and the leak harness in `dlp/harness/`. The bypass suite, latency numbers and the optional local tagger are not implemented yet. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
+> **Status: working prototype.** The proxy (ingress substitution, egress check, sink policy and audit) is implemented in `dlp/src/tranquera_dlp/`, the leak harness, bypass suite and latency measurement in `dlp/harness/`, and the optional local tagger behind `uv sync --extra tagger`. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
 
 Built for the Drawerrr [AI data leakage safety challenge](https://www.drawerrr.com/challenge/ai-privacy-and-data-governance/data-leakage-and-privacy-protection).
 

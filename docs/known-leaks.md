@@ -47,4 +47,4 @@ A model only sees substitutes for detected values, so these encodings matter onl
 ## Utility costs
 
 - In a few mixed-encoding forms (for example `Zoe+Ca%6Eary` followed by text) the egress check redacts some neighbouring words along with the value.
-- The benign corpus in `dlp/harness/data/benign.txt` was used while tuning the phone rule, so its 0% false-positive rate is optimistic. An independent reviewer wrote 10 number-heavy lines and 5 were flagged: `2026-0412-7781` and `4815 1623 4200` as phones (they have the `1234-5678` shape), `20261221 1534 5678` as a card (it passes Luhn) and `ticket 12345678` after "Llamá al" as a phone. Expect false positives on long grouped numbers.
+- The benign corpus in `dlp/harness/data/benign.txt` was used while tuning the phone rule, so its 0% false-positive rate is optimistic. An independent reviewer wrote 10 number-heavy lines and 5 were flagged; examples: `2026-0412-7781` and `4815 1623 4200` as phones (they have the `1234-5678` shape), `20261221 1534 5678` as a card (it passes Luhn) and `ticket 12345678` after "Llamá al" as a phone. Expect false positives on long grouped numbers.
