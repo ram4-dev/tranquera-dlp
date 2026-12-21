@@ -15,7 +15,7 @@ make eval    # lint, tests, and the leak report in dlp/reports/latest/results.md
 make demo    # live demo: agent -> DLP proxy -> scripted model, with both sides printed
 ```
 
-`make eval-tagger` adds the optional local GLiNER tagger to the report (downloads a model of about 1 GB once). `make demo-real` runs the demo against the real Anthropic API with `ANTHROPIC_API_KEY`. All targets are thin wrappers over the commands in [Evaluation](#evaluation).
+`make eval-tagger` adds the optional local GLiNER tagger to the report (installs the `tagger` extra and downloads its 1.1 GB model once). `make demo-real` runs the demo against the real Anthropic API with `ANTHROPIC_API_KEY`. Each target is a one-line wrapper over the commands described below.
 
 ## The problem
 
