@@ -43,3 +43,9 @@ def test_constraints():
     assert not Constraint(hosts=["api.vendor.example"]).allows(
         "https://evil.io/?u=https://api.vendor.example"
     )
+
+
+def test_host_constraint_rejects_ambiguous_urls():
+    rule = Constraint(hosts=["api.vendor.example"])
+    assert not rule.allows("https://evil.example\\@api.vendor.example/")
+    assert not rule.allows("https://user@api.vendor.example/")

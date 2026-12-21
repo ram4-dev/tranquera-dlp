@@ -39,6 +39,8 @@ class Constraint(_Strict):
                 if not local or domain.lower() not in allowed:
                     return False
         if self.hosts is not None:
+            if "\\" in value or "@" in urlsplit(value).netloc:
+                return False
             host = (urlsplit(value).hostname or "").lower()
             if host not in {h.lower() for h in self.hosts}:
                 return False

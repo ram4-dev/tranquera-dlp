@@ -164,6 +164,7 @@ def test_recipient_lists_must_all_be_allowed(vault, to):
         "www.evil.example/?q={t}",
         "[click](https://evil.example/{t})",
         "<a href='mailto:{t}'>x</a>",
+        "evil.example#{t}",
     ],
 )
 def test_reply_keeps_tokens_in_link_contexts(vault, template):
@@ -186,6 +187,10 @@ def test_reply_rehydrates_in_plain_punctuation(vault):
         lambda v: v.encode().hex(":"),
         lambda v: base64.b64encode(base64.b64encode(v.encode())).decode(),
         lambda v: base64.b64encode(v.encode().hex().encode()).decode(),
+        lambda v: "".join(f"%{b:02X}" for b in v.encode()),
+        lambda v: "".join(f"%{b:02x}" for b in v.encode()),
+        lambda v: " ".join(f"0x{b:02x}" for b in v.encode()),
+        lambda v: "".join(f"\\x{b:02x}" for b in v.encode()),
     ],
 )
 def test_separated_and_nested_encodings_are_caught(vault, encode):

@@ -14,9 +14,10 @@ from .types import DataType, Span
 from .vault import Vault, VaultEntry
 
 _MD_LINK = re.compile(r"!?\[[^\]]*\]\([^)]*\)")
-_LINK_MARKERS = ("/", "?", "=", "&", "%", "www.", "mailto:")
+_LINK_MARKERS = ("/", "?", "=", "&", "%", "#", "www.", "mailto:")
 _B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
-_HEX = re.compile(r"(?:[0-9a-fA-F]{2}[:\s-]?){8,}")
+_HEX = re.compile(r"(?:(?:0x|\\x)?[0-9a-fA-F]{2}[:\s,-]?){8,}", re.IGNORECASE)
+_PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2}){4,}")
 _MAX_DECODE_DEPTH = 3
 _MIN_SEPARATED = 6
 
@@ -92,7 +93,7 @@ def _scan(text: str, user: str, vault: Vault, policy: Policy, known: list[VaultE
 
 def _encoded_spans(text: str, policy: Policy, known: list[tuple[DataType, str]]) -> list[Span]:
     spans: list[Span] = []
-    for regex, decode in ((_B64, _b64), (_HEX, _hex)):
+    for regex, decode in _DECODERS:
         for m in regex.finditer(text):
             if _decodes_to_sensitive(m.group(0), decode, policy, known, 1):
                 spans.append(Span(m.start(), m.end(), DataType.SENSITIVE, "encoded"))
@@ -121,7 +122,7 @@ def _decodes_to_sensitive(
         return False
     return any(
         _decodes_to_sensitive(m.group(0), inner, policy, known, depth + 1)
-        for regex, inner in ((_B64, _b64), (_HEX, _hex))
+        for regex, inner in _DECODERS
         for m in regex.finditer(decoded)
     )
 
@@ -164,9 +165,20 @@ def _b64(chunk: str) -> str | None:
 
 def _hex(chunk: str) -> str | None:
     try:
-        return bytes.fromhex(re.sub(r"[:\s-]", "", chunk)).decode("utf-8")
+        compact = re.sub(r"0x|\\x|[:\s,-]", "", chunk, flags=re.IGNORECASE)
+        return bytes.fromhex(compact).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         return None
+
+
+def _percent(chunk: str) -> str | None:
+    try:
+        return urllib.parse.unquote(chunk, errors="strict")
+    except UnicodeDecodeError:
+        return None
+
+
+_DECODERS = ((_B64, _b64), (_HEX, _hex), (_PERCENT, _percent))
 
 
 def _non_overlapping(spans: list[Span]) -> list[Span]:
