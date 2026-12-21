@@ -148,7 +148,37 @@ def _block_response(body: dict[str, Any], slug: str) -> Response:
     return JSONResponse(message)
 
 
+POLICY_PATH = Path(__file__).parent.parent / "policy" / "demo.yaml"
+DEMO_MASTER_KEY = bytes(range(32))
+
+
+class DlpGateway:
+    def __init__(self, upstream: httpx.AsyncClient, workdir: Path) -> None:
+        from tranquera_dlp.policy import load_policy
+        from tranquera_dlp.server import ProxyConfig, create_app
+
+        self._log, self._capture = _logger("dlp")
+        proxy_logger = logging.getLogger("tranquera_dlp")
+        proxy_logger.setLevel(logging.INFO)
+        proxy_logger.addHandler(self._capture)
+        self._proxy_logger = proxy_logger
+        self.config = ProxyConfig(
+            users=USERS,
+            vault_path=workdir / "vault.sqlite",
+            audit_path=workdir / "audit.sqlite",
+            master_key=DEMO_MASTER_KEY,
+            policy=load_policy(POLICY_PATH),
+        )
+        self.app = create_app(self.config, upstream)
+
+    def logs(self) -> str:
+        self._proxy_logger.removeHandler(self._capture)
+        rows = "\n".join(json.dumps(r, ensure_ascii=False) for r in self.app.state.audit.rows())
+        return "\n".join(self._capture.lines) + "\n" + rows
+
+
 GATEWAYS: dict[str, GatewayFactory] = {
     "passthrough": PassthroughGateway,
     "legacy": LegacyTranqueraGateway,
+    "dlp": DlpGateway,
 }

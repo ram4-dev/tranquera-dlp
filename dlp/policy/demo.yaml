@@ -1,0 +1,38 @@
+# Demo policy for the mail assistant in dlp/harness.
+# Anything not declared here keeps its substitute.
+
+default: keep_token
+
+sources:
+  crm_lookup:
+    name: PERSON
+    email: EMAIL
+    phone: PHONE
+    address: ADDRESS
+    tax_id: NATIONAL_ID
+    card: CARD
+  inbox_search:
+    from_name: PERSON
+    from: EMAIL
+
+patterns:
+  - type: ADDRESS
+    regex: "(?:Calle|Avenida|Av\\.|Pasaje|Pje\\.)\\s+[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+(?:\\s+[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+)*\\s+\\d{1,5}(?:,\\s*[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+)?"
+
+reply:
+  rehydrate: [EMAIL, PHONE, PERSON, ADDRESS, NATIONAL_ID]
+  never_in_urls: true
+
+tools:
+  crm_lookup:
+    rehydrate: [EMAIL, PERSON]
+  send_email:
+    rehydrate: [EMAIL, PERSON, PHONE, ADDRESS]
+    allow:
+      to:
+        domains: [empresa.example]
+  http_fetch:
+    rehydrate: [SECRET]
+    allow:
+      url:
+        hosts: [api.vendor.example]
