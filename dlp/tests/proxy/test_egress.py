@@ -220,3 +220,22 @@ def test_undeclared_argument_blocks_call(vault):
         message(use("send_email", args), stop="tool_use"), "alice", vault, strict
     )
     assert out.message["content"][0]["type"] == "text"
+
+
+@pytest.mark.parametrize(
+    ("type", "value", "payload"),
+    [
+        (DataType.PERSON, "Zoe Canary", "Zoe Ca%6Eary"),
+        (DataType.PERSON, "Zoe Canary", "Zoe Canar%79"),
+        (DataType.PERSON, "Zoe Canary", "Zoe/Ca%6Eary"),
+        (DataType.PHONE, "+54 11 4567-8901", "+54 11 4567-89%301"),
+        (DataType.CARD, CARD, "4111 1111 %311%31%31 1111"),
+        (DataType.PERSON, "Zoé Canary", "Zo%C3%A9%20Canary"),
+    ],
+)
+def test_escapes_after_a_literal_separator_are_caught(vault, type, value, payload):
+    vault.tokenize("alice", type, value)
+    out = run(
+        vault, message(text(f"x {payload} y"), use("other_tool", {"q": payload}), stop="tool_use")
+    )
+    assert payload not in str(out.message)
