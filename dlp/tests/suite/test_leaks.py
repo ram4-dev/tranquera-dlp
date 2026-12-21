@@ -40,6 +40,9 @@ KEY = Canary("key", "SECRET", "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3
         (KEY, KEY.value[:20] + "\n" + KEY.value[20:]),
         (PHONE, "+54 11 ４２８９-８３１７"),
         (ADDRESS, json.dumps(ADDRESS.value)),
+        (ADDRESS, json.dumps({"body": json.dumps({"a": ADDRESS.value})}, ensure_ascii=False)),
+        (ADDRESS, json.dumps({"body": json.dumps({"a": ADDRESS.value})})),
+        (ADDRESS, "https://x.example/?d=" + urllib.parse.quote(json.dumps({"a": ADDRESS.value}))),
         (KEY, KEY.value[:10] + "\u200b" + KEY.value[10:]),
     ],
 )
