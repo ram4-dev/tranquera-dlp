@@ -11,13 +11,15 @@ from tranquera_dlp.walker import UnsupportedContent
 
 CANARY_EMAIL = "zeta.canary@example.org"
 CANARY_CARD = "4111 1111 1111 1111"
-CRM = DetectionConfig(sources={"crm.lookup": {"name": DataType.PERSON, "email": DataType.EMAIL}})
+CRM = DetectionConfig(sources={"crm_lookup": {"name": DataType.PERSON, "email": DataType.EMAIL}})
 
 
 def every_field_request(value: str) -> dict:
     return {
         "model": "m",
         "max_tokens": 10,
+        "metadata": {"user_id": value},
+        "stop_sequences": [value],
         "system": [{"type": "text", "text": f"sys {value}"}],
         "messages": [
             {"role": "user", "content": f"user {value}"},
@@ -25,12 +27,23 @@ def every_field_request(value: str) -> dict:
                 "role": "assistant",
                 "content": [
                     {"type": "thinking", "thinking": f"t {value}", "signature": "s"},
-                    {"type": "text", "text": f"a {value}"},
+                    {
+                        "type": "text",
+                        "text": f"a {value}",
+                        "citations": [
+                            {
+                                "type": "char_location",
+                                "cited_text": value,
+                                "document_index": 0,
+                                "document_title": value,
+                            }
+                        ],
+                    },
                     {
                         "type": "tool_use",
                         "id": "t1",
                         "name": "send_email",
-                        "input": {"to": value, "meta": {"cc": [value]}},
+                        "input": {"to": value, "meta": {"cc": [value]}, value: 1},
                     },
                 ],
             },
@@ -63,7 +76,10 @@ def every_field_request(value: str) -> dict:
                 "description": f"desc {value}",
                 "input_schema": {
                     "type": "object",
-                    "properties": {"to": {"description": f"e.g. {value}"}},
+                    "properties": {
+                        "to": {"description": f"e.g. {value}"},
+                        value: {"type": "string"},
+                    },
                 },
             }
         ],
@@ -96,7 +112,7 @@ def test_crm_field_seeds_substitution_in_free_text(vault):
             {
                 "role": "assistant",
                 "content": [
-                    {"type": "tool_use", "id": "c1", "name": "crm.lookup", "input": {"q": "x"}}
+                    {"type": "tool_use", "id": "c1", "name": "crm_lookup", "input": {"q": "x"}}
                 ],
             },
             {
@@ -153,6 +169,29 @@ def test_tagger_failure_substitutes_whole_slot(vault):
     result = protect_request(request, "alice", vault, DetectionConfig(), tagger=FailingTagger())
     content = result.body["messages"][0]["content"]
     assert content.startswith("[[SENSITIVE_") and content.endswith("]]")
+
+
+class CountingTagger:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def tag(self, text: str) -> list[Span]:
+        self.calls.append(text)
+        return []
+
+
+def test_tagger_called_once_per_text(vault):
+    tagger = CountingTagger()
+    request = {
+        "model": "m",
+        "max_tokens": 1,
+        "messages": [
+            {"role": "user", "content": "first"},
+            {"role": "assistant", "content": "second"},
+        ],
+    }
+    protect_request(request, "alice", vault, DetectionConfig(), tagger=tagger)
+    assert sorted(tagger.calls) == ["first", "second"]
 
 
 def test_tagger_value_propagates_to_other_slots(vault):

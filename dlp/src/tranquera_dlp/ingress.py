@@ -31,6 +31,7 @@ def protect_request(
     tagger: SpanTagger | None = None,
 ) -> IngressResult:
     slots = iter_slots(body)
+    tagger = _Cached(tagger) if tagger is not None else None
     known = [(e.type, e.value) for e in vault.known(user)]
     known.extend(collect_seeds(slots, config))
     for slot in slots:
@@ -48,6 +49,23 @@ def protect_request(
             Finding(slot.path, slot.origin, f.type, f.token, f.detector) for f in slot_findings
         )
     return IngressResult(apply(body, replacements), findings)
+
+
+class _Cached:
+    def __init__(self, tagger: SpanTagger) -> None:
+        self._tagger = tagger
+        self._results: dict[str, list[Span] | Exception] = {}
+
+    def tag(self, text: str) -> list[Span]:
+        if text not in self._results:
+            try:
+                self._results[text] = list(self._tagger.tag(text))
+            except Exception as exc:
+                self._results[text] = exc
+        result = self._results[text]
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 @dataclass(frozen=True)

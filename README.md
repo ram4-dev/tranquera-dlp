@@ -2,7 +2,7 @@
 
 Full-loop data-loss prevention for AI agents. The model never works with the real value: it works with typed substitutes, and giving the real value back is a policy decision made per destination.
 
-> **Status: design stage.** The specs are written; the protection layer and the leak test suite described below are not implemented yet. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
+> **Status: in development.** The ingress core (request walker, vault and local detectors) is implemented in `dlp/src/tranquera_dlp/`. The egress check, the proxy and the leak test suite described below are not implemented yet. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
 
 Built for the Drawerrr [AI data leakage safety challenge](https://www.drawerrr.com/challenge/ai-privacy-and-data-governance/data-leakage-and-privacy-protection).
 
@@ -64,7 +64,8 @@ The specs are written in Spanish.
 
 | Path | Content |
 |---|---|
-| `interceptor/` | FastAPI proxy inherited from Tranquera; the DLP layer goes in `interceptor/app/dlp/` |
+| `dlp/` | This project: the DLP library in `dlp/src/tranquera_dlp/` and the leak harness in `dlp/harness/` |
+| `interceptor/` | FastAPI proxy inherited from Tranquera, not used by this project |
 | `local-judge/` | Local judge service, reused for ambiguous cases |
 | `specs/` | Specs 00–21 from Tranquera, 30–32 for this project |
 | `web/`, `cli/` | Tranquera back office and CLI, not used by this project |

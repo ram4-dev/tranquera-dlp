@@ -106,6 +106,33 @@ def test_storage_failure_raises_vault_unavailable(vault):
         vault.known("alice")
 
 
+def test_concurrent_tokenize_is_consistent(vault):
+    from concurrent.futures import ThreadPoolExecutor
+
+    values = [f"user{i}@example.com" for i in range(20)]
+    with ThreadPoolExecutor(8) as pool:
+        runs = list(
+            pool.map(
+                lambda _: [vault.tokenize("alice", DataType.EMAIL, v) for v in values], range(8)
+            )
+        )
+    assert all(run == runs[0] for run in runs)
+    assert len(vault.known("alice")) == 20
+
+
+def test_corrupted_entry_fails_closed_with_typed_error(vault):
+    vault.tokenize("alice", DataType.EMAIL, "a@example.com")
+    vault._db.execute("UPDATE entries SET ciphertext = X'00'")
+    with pytest.raises(VaultUnavailable):
+        vault.known("alice")
+
+
+def test_phone_with_and_without_plus_share_token(vault):
+    assert vault.tokenize("alice", DataType.PHONE, "+54 11 4444 5555") == vault.tokenize(
+        "alice", DataType.PHONE, "5411 4444 5555"
+    )
+
+
 def test_short_master_key_rejected(tmp_path):
     with pytest.raises(ValueError):
         Vault(tmp_path / "v.sqlite", b"short")

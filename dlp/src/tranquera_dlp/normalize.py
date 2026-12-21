@@ -3,7 +3,7 @@ import re
 from .types import DataType
 
 _DIGIT_TYPES = {DataType.PHONE, DataType.CARD, DataType.IBAN, DataType.NATIONAL_ID}
-_SEPARATORS = re.compile(r"[\s\-.()/]")
+_SEPARATORS = re.compile(r"[\s\-.()/+]")
 
 
 def normalize(type: DataType, value: str) -> str:

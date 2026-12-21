@@ -19,7 +19,7 @@ def test_slots_cover_every_text_field():
                     {
                         "type": "tool_use",
                         "id": "t1",
-                        "name": "crm.lookup",
+                        "name": "crm_lookup",
                         "input": {"q": "x", "n": 123456789, "nested": [{"deep": "y"}]},
                     },
                 ],
@@ -40,7 +40,7 @@ def test_slots_cover_every_text_field():
         system=[{"type": "text", "text": "sys"}],
         tools=[
             {
-                "name": "crm.lookup",
+                "name": "crm_lookup",
                 "description": "desc",
                 "input_schema": {"type": "object", "properties": {"q": {"description": "qq"}}},
             }
@@ -48,12 +48,12 @@ def test_slots_cover_every_text_field():
     )
     slots = iter_slots(request)
     origins = {s.origin for s in slots}
-    assert origins == set(Origin)
+    assert origins == set(Origin) - {Origin.CITATION, Origin.REQUEST_CONTROL}
     by_path = {s.path: s for s in slots}
     assert by_path[("messages", 1, "content", 2, "input", "nested", 0, "deep")].text == "y"
     assert by_path[("messages", 1, "content", 2, "input", "n")].text == "123456789"
-    assert by_path[("messages", 2, "content", 0, "content")].tool_name == "crm.lookup"
-    assert by_path[("messages", 2, "content", 1, "content", 0, "text")].tool_name == "crm.lookup"
+    assert by_path[("messages", 2, "content", 0, "content")].tool_name == "crm_lookup"
+    assert by_path[("messages", 2, "content", 1, "content", 0, "text")].tool_name == "crm_lookup"
 
 
 @pytest.mark.parametrize(
@@ -73,6 +73,90 @@ def test_slots_cover_every_text_field():
 def test_unsupported_blocks_rejected(block):
     with pytest.raises(UnsupportedContent):
         iter_slots(body([{"role": "user", "content": [block]}]))
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"role": "user", "content": [{"type": "text", "text": "a", "extra": "x"}]},
+        {"role": "user", "content": [{"type": "text", "text": ["not", "a", "string"]}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "x": "y"}]},
+        {
+            "role": "user",
+            "content": [{"type": "document", "source": {"type": "text", "data": "d", "x": "y"}}],
+        },
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "document",
+                    "source": {"type": "text", "media_type": "application/pdf", "data": "d"},
+                }
+            ],
+        },
+        {
+            "role": "assistant",
+            "content": [{"type": "thinking", "thinking": "t", "signature": "has spaces!"}],
+        },
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": "t", "name": "a b", "input": {}}],
+        },
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": "t", "name": "a", "input": "not an object"}],
+        },
+        {"role": "system", "content": "x"},
+        {"role": "user", "content": "x", "name": "y"},
+    ],
+)
+def test_malformed_or_unknown_fields_rejected(message):
+    with pytest.raises(UnsupportedContent):
+        iter_slots(body([message]))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"metadata": {"user_id": "u", "other": "x"}},
+        {"tool_choice": {"type": "tool", "name": "a@b.com"}},
+        {"thinking": {"type": "enabled", "budget_tokens": 10, "note": "x"}},
+        {"stop_sequences": "x"},
+        {"model": "has spaces"},
+        {
+            "system": [
+                {"type": "text", "text": "s", "cache_control": {"type": "ephemeral", "note": "x"}}
+            ]
+        },
+        {"tools": [{"name": "t", "input_schema": {}, "extra": "x"}]},
+    ],
+)
+def test_malformed_controls_rejected(extra):
+    with pytest.raises(UnsupportedContent):
+        iter_slots(body([], **extra))
+
+
+def test_dict_keys_are_slots_and_can_be_renamed():
+    request = body(
+        [
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "t",
+                        "name": "a",
+                        "input": {"k@x.com": {"inner": "v"}},
+                    }
+                ],
+            }
+        ]
+    )
+    slots = iter_slots(request)
+    key_slot = next(s for s in slots if s.text == "k@x.com")
+    value_slot = next(s for s in slots if s.text == "v")
+    out = apply(request, {key_slot.path: "[[EMAIL_abcd]]", value_slot.path: "w"})
+    assert out["messages"][0]["content"][0]["input"] == {"[[EMAIL_abcd]]": {"inner": "w"}}
 
 
 def test_unknown_top_level_field_rejected():
