@@ -48,6 +48,9 @@ Layer 1: Claude Code (cliente)                                  │
 | 19 | Local Judge Dataset & Evaluation | [19-local-judge-dataset-eval.md](./19-local-judge-dataset-eval.md) | parcial inicial: dataset smoke, validador, generador, benchmark/scoring y export SFT; teacher online y benchmarks reales pendientes |
 | 20 | Local Judge Training Pipeline | [20-local-judge-training.md](./20-local-judge-training.md) | nuevo: implementación pendiente |
 | 21 | Local Judge Deployment & Observability | [21-local-judge-deployment-observability.md](./21-local-judge-deployment-observability.md) | nuevo: implementación pendiente |
+| 30 | DLP de ciclo completo: producto | [30-dlp-product.md](./30-dlp-product.md) | nuevo: pendiente |
+| 31 | DLP de ciclo completo: arquitectura | [31-dlp-architecture.md](./31-dlp-architecture.md) | nuevo: pendiente |
+| 32 | DLP de ciclo completo: plan de desarrollo | [32-dlp-development-plan.md](./32-dlp-development-plan.md) | nuevo: F0 en curso |
 
 > El antiguo spec `05-user-web.md` (playground multi-rol) fue retirado el 2026-05-09. El "user" final del producto es el dev que usa Claude Code real, no un playground separado.
 
