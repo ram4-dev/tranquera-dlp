@@ -2,7 +2,7 @@
 
 Full-loop data-loss prevention for AI agents. The model never works with the real value: it works with typed substitutes, and giving the real value back is a policy decision made per destination.
 
-> **Status: in development.** The leak harness and its baselines are implemented in `dlp/harness/`. The protection layer described below is not implemented yet. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
+> **Status: in development.** The leak harness is implemented in `dlp/harness/` and the ingress core (request walker, vault and local detectors) in `dlp/src/tranquera_dlp/`. The egress check and the proxy described below are not implemented yet. Progress is tracked in [the development plan](specs/32-dlp-development-plan.md). Working name.
 
 Built for the Drawerrr [AI data leakage safety challenge](https://www.drawerrr.com/challenge/ai-privacy-and-data-governance/data-leakage-and-privacy-protection).
 
