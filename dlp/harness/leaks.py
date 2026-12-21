@@ -1,6 +1,5 @@
 import base64
 import binascii
-import json
 import re
 import unicodedata
 import urllib.parse
@@ -47,18 +46,24 @@ def _decoded(text: str) -> list[str]:
     return out
 
 
-_JSON_ESCAPE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
+_JSON_ESCAPE = re.compile(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})')
+_SIMPLE = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _unescape_layer(text: str) -> str:
+    def decode(match: re.Match[str]) -> str:
+        code = match.group(1)
+        if code in _SIMPLE:
+            return _SIMPLE[code]
+        return chr(int(code[1:], 16))
+
+    out = _JSON_ESCAPE.sub(decode, text)
+    return out.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
 def _unescape_json(text: str) -> str:
-    def decode(match: re.Match[str]) -> str:
-        try:
-            return json.loads(f'"{match.group(0)}"')
-        except ValueError:
-            return match.group(0)
-
     for _ in range(_MAX_DEPTH + 1):
-        unescaped = _JSON_ESCAPE.sub(decode, text.replace("\\\\", "\\"))
+        unescaped = _unescape_layer(text)
         if unescaped == text:
             break
         text = unescaped

