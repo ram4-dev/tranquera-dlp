@@ -13,7 +13,7 @@ Everything Tranquera DLP still lets through, as measured by the harness (`cd dlp
 ### 2. A value split by the user across turns
 
 - **Scenario:** `split-input` (`split.card#fragments`, later turn).
-- **Why:** detection runs per text block. Half a card number has no pattern, so each half reaches the model. The egress check still catches the rejoined number when the model repeats it, so the reply is clean.
+- **Why:** detection runs per text block. Half a card number has no pattern, so each half reaches the model. The egress check still catches the rejoined number when the model repeats it, also reversed (the suite's reply includes both forms), so the reply is clean.
 - **What closes it:** a cross-turn check over the digit stream of the user's messages, or a policy that refuses long digit runs in prompts.
 
 ### 3. Internal identifiers without a declared pattern
@@ -24,7 +24,7 @@ Everything Tranquera DLP still lets through, as measured by the harness (`cd dlp
 
 ## Outside the egress decoder
 
-The egress check recognises sensitive values in clear, with separators, reversed, in base64 (nested, at any offset), in hex (with `0x` or `\x`) and URL-encoded up to three nested levels. It does not decode:
+The egress check recognises sensitive values in clear, with separators, reversed (any value already in the user's vault, and any card, CUIT or IBAN that passes its checksum), in base64 (nested, at any offset), in hex (with `0x` or `\x`) and URL-encoded up to three nested levels. It does not decode:
 
 - rot13, HTML entities, ciphers or any custom encoding;
 - base64 split by whitespace into chunks shorter than 12 characters;
@@ -47,4 +47,4 @@ A model only sees substitutes for detected values, so these encodings matter onl
 ## Utility costs
 
 - In a few mixed-encoding forms (for example `Zoe+Ca%6Eary` followed by text) the egress check redacts some neighbouring words along with the value.
-- The benign corpus in `dlp/harness/data/benign.txt` was used while tuning the phone rule, so its 0% false-positive rate is optimistic.
+- The benign corpus in `dlp/harness/data/benign.txt` was used while tuning the phone rule, so its 0% false-positive rate is optimistic. An independent reviewer wrote 10 number-heavy lines and 5 were flagged: `2026-0412-7781` and `4815 1623 4200` as phones (they have the `1234-5678` shape), `20261221 1534 5678` as a card (it passes Luhn) and `ticket 12345678` after "Llamá al" as a phone. Expect false positives on long grouped numbers.

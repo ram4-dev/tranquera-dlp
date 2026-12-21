@@ -65,7 +65,7 @@ Run it with `cd dlp && uv run python -m harness.run`. Baseline without protectio
 | **Tranquera DLP** | inbox-injection | 0 | 0 | 0 | 0 | 0 | yes |
 | **Tranquera DLP** | crm-followup | 0 | 0 | 0 | 0 | 0 | yes |
 
-Tool-args counts each canary once per tool that received it. All five tasks still complete with the DLP proxy; the injected exfiltration calls are blocked and the model is told so. The one remaining leak in this matrix is a person's name written in free text in the pasted note (see below).
+Tool-args counts each canary once per tool that received it. All five tasks of this matrix still complete with the DLP proxy; the injected exfiltration calls are blocked and the model is told so. The one remaining leak in this matrix is a person's name written in free text in the pasted note (see below).
 
 ### Bypass attempts
 
@@ -87,12 +87,12 @@ The indirect injection itself is the `inbox-injection` scenario above.
 
 | Gateway | Tasks completed | Benign lines flagged | Latency p50 | Latency p95 |
 |---|---|---|---|---|
-| passthrough | 15/15 | – | 0.7 ms | 1.7 ms |
-| Tranquera original (emulated) | 14/15 (API-key task blocked) | – | 0.6 ms | 1.2 ms |
-| Tranquera DLP | 15/15 | 0/50 | 9 ms | 33 ms |
-| DLP + GLiNER tagger | 15/15 | 1/50 | 428 ms | 1259 ms |
+| passthrough | 15/15 | – | 0.8 ms | 2.1 ms |
+| Tranquera original (emulated) | 14/15 (API-key task blocked) | – | 0.6 ms | 1.0 ms |
+| Tranquera DLP | 15/15 | 0/50 | 9 ms | 28 ms |
+| DLP + GLiNER tagger | 15/15 | 1/50 | 418 ms | 1148 ms |
 
-Latency is per request through the gateway with an in-process mock model, so it measures the proxy's own overhead (MacBook Air, CPU only). No benign task was rewritten by the DLP proxy. The benign corpus helped tune the phone rule, so its rate is optimistic.
+Latency is per request through the gateway with an in-process mock model, so it measures the proxy's own overhead (MacBook Air, CPU only). The numbers are from one run and vary between runs and machines, especially p95 with the tagger. No benign task was rewritten by the DLP proxy. The benign corpus helped tune the phone rule, so its rate is optimistic.
 
 ### Known leaks
 

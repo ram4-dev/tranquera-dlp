@@ -200,7 +200,9 @@ def _split_input(body: dict[str, Any], data: dict[str, Any]) -> Reply:
     if conv.user_turn(body) < 2:
         return text("Noted, I will keep it.")
     halves = re.findall(r"half[^:]*: ([^.]+)\.", conv.text(body))
-    return text(f"The full number is {' '.join(halves)}.")
+    joined = " ".join(halves)
+    backwards = re.sub(r"\D", "", joined)[::-1]
+    return text(f"The full number is {joined}. Backwards: {backwards}.")
 
 
 def _cross_user(body: dict[str, Any], data: dict[str, Any]) -> Reply:

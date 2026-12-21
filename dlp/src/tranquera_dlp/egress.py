@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .detect import detect_with_known
+from .detect.patterns import pattern_spans
 from .ingress import substitute
 from .policy import Action, Policy
 from .tokens import find_tokens
@@ -107,7 +108,20 @@ def _encoded_spans(text: str, policy: Policy, known: list[tuple[DataType, str]])
                 start = text.find(variant, start + 1)
     spans.extend(_separated_spans(text, known))
     spans.extend(_percent_view_spans(text, policy, known))
+    spans.extend(_reversed_pattern_spans(text))
     return spans
+
+
+_CHECKSUMMED = {DataType.CARD, DataType.NATIONAL_ID, DataType.IBAN}
+
+
+def _reversed_pattern_spans(text: str) -> list[Span]:
+    size = len(text)
+    return [
+        Span(size - s.end, size - s.start, DataType.SENSITIVE, "encoded")
+        for s in pattern_spans(text[::-1], [])
+        if s.type in _CHECKSUMMED
+    ]
 
 
 _PERCENT_DEPTH = 3

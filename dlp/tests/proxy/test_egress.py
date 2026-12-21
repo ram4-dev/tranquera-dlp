@@ -243,3 +243,9 @@ def test_escapes_after_a_literal_separator_are_caught(vault, type, value, payloa
         vault, message(text(f"x {payload} y"), use("other_tool", {"q": payload}), stop="tool_use")
     )
     assert payload not in str(out.message)
+
+
+def test_reversed_card_never_seen_before_is_caught(vault):
+    reversed_card = "4532 0151 1283 0366".replace(" ", "")[::-1]
+    out = run(vault, message(text(f"Number: {reversed_card}"))).message
+    assert reversed_card not in out["content"][0]["text"]
