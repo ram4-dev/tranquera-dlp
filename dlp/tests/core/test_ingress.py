@@ -86,9 +86,10 @@ def every_field_request(value: str) -> dict:
     }
 
 
-@pytest.mark.parametrize(
-    "value", [CANARY_EMAIL, CANARY_CARD, "sk-ant-api03-canaryCANARYcanary0001"]
-)
+CANARY_SECRET = "sk-ant-" + "api03-canaryCANARYcanary0001"
+
+
+@pytest.mark.parametrize("value", [CANARY_EMAIL, CANARY_CARD, CANARY_SECRET])
 def test_canary_in_every_field_is_removed(vault, value):
     result = protect_request(every_field_request(value), "alice", vault, DetectionConfig())
     dumped = json.dumps(result.body)
@@ -238,3 +239,115 @@ def test_clean_request_is_unchanged(vault):
     result = protect_request(request, "alice", vault, DetectionConfig())
     assert result.body == request
     assert result.findings == []
+
+
+def _base(**extra) -> dict:
+    return {
+        "model": "claude-sonnet-4-5-20250929",
+        "max_tokens": 1,
+        "messages": [{"role": "user", "content": "hi"}],
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    "value", ["4111111111111111", "sk-ant-api03-canaryCANARYcanary0001", "t4111111111111111"]
+)
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda v: _base(model=v),
+        lambda v: _base(tool_choice={"type": "tool", "name": v}),
+        lambda v: _base(tools=[{"name": v, "input_schema": {}}]),
+        lambda v: _base(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": [{"type": "tool_use", "id": v, "name": "a", "input": {}}],
+                },
+                {
+                    "role": "user",
+                    "content": [{"type": "tool_result", "tool_use_id": v, "content": "x"}],
+                },
+            ]
+        ),
+        lambda v: _base(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": [{"type": "tool_use", "id": "t1", "name": v, "input": {}}],
+                }
+            ]
+        ),
+        lambda v: _base(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": [{"type": "thinking", "thinking": "x", "signature": v}],
+                }
+            ]
+        ),
+        lambda v: _base(
+            system=[{"type": "text", "text": "s", "cache_control": {"type": "ephemeral", "ttl": v}}]
+        ),
+    ],
+)
+def test_sensitive_identifier_is_rejected(vault, build, value):
+    with pytest.raises(UnsupportedContent) as err:
+        protect_request(build(value), "alice", vault, DetectionConfig())
+    assert value not in str(err.value)
+
+
+def test_realistic_identifiers_pass(vault):
+    request = _base(
+        messages=[
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+                        "name": "crm_lookup",
+                        "input": {},
+                    }
+                ],
+            },
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+                        "content": "ok",
+                    }
+                ],
+            },
+        ]
+    )
+    assert protect_request(request, "alice", vault, DetectionConfig()).body == request
+
+
+def test_colliding_keys_are_rejected(vault):
+    request = _base(
+        messages=[
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "a",
+                        "input": {"juan@x.com": "A", "JUAN@x.com": "B"},
+                    }
+                ],
+            }
+        ]
+    )
+    with pytest.raises(UnsupportedContent):
+        protect_request(request, "alice", vault, DetectionConfig())
+
+
+def test_unknown_key_not_echoed_in_error(vault):
+    with pytest.raises(UnsupportedContent) as err:
+        protect_request(_base(**{"4111111111111111": 1}), "alice", vault, DetectionConfig())
+    assert "4111111111111111" not in str(err.value)

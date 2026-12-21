@@ -5,7 +5,7 @@ from .detect import DetectionConfig, SpanTagger, detect_with_known
 from .detect.structured import collect_seeds
 from .types import DataType, Span
 from .vault import Vault
-from .walker import Origin, Path, apply, iter_slots
+from .walker import Origin, Path, UnsupportedContent, apply, iter_slots
 
 
 @dataclass(frozen=True)
@@ -34,12 +34,16 @@ def protect_request(
     tagger = _Cached(tagger) if tagger is not None else None
     known = [(e.type, e.value) for e in vault.known(user)]
     known.extend(collect_seeds(slots, config))
-    for slot in slots:
+    content = [s for s in slots if s.origin is not Origin.IDENTIFIER]
+    for slot in content:
         spans = detect_with_known(slot.text, config, known, tagger)
         known.extend((s.type, slot.text[s.start : s.end]) for s in spans)
+    for slot in slots:
+        if slot.origin is Origin.IDENTIFIER and _identifier_spans(slot.text, config, known):
+            raise UnsupportedContent(slot.path, "identifier carries sensitive data")
     replacements: dict[Path, str] = {}
     findings: list[Finding] = []
-    for slot in slots:
+    for slot in content:
         spans = detect_with_known(slot.text, config, known, tagger)
         if not spans:
             continue
@@ -49,6 +53,13 @@ def protect_request(
             Finding(slot.path, slot.origin, f.type, f.token, f.detector) for f in slot_findings
         )
     return IngressResult(apply(body, replacements), findings)
+
+
+def _identifier_spans(
+    text: str, config: DetectionConfig, known: list[tuple[DataType, str]]
+) -> list[Span]:
+    spans = detect_with_known(text, config, known)
+    return [s for s in spans if not (s.detector == "pattern" and s.type is DataType.PHONE)]
 
 
 class _Cached:

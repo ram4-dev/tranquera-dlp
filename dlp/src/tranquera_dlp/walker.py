@@ -24,6 +24,7 @@ class Origin(StrEnum):
     TOOL_DEFINITION = "tool_definition"
     CITATION = "citation"
     REQUEST_CONTROL = "request_control"
+    IDENTIFIER = "identifier"
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,9 @@ class UnsupportedContent(Exception):
 
 
 def _label(step: str | int | Key) -> str:
-    return "<key>" if isinstance(step, Key) else str(step)
+    if isinstance(step, int) or step in _SAFE_LABELS:
+        return str(step)
+    return "<key>"
 
 
 _IDENT = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -64,6 +67,46 @@ _TOP_LEVEL = {
     "top_p",
     "thinking",
     "service_tier",
+}
+_SAFE_LABELS = {
+    "model",
+    "max_tokens",
+    "messages",
+    "system",
+    "tools",
+    "tool_choice",
+    "metadata",
+    "stop_sequences",
+    "stream",
+    "temperature",
+    "top_k",
+    "top_p",
+    "thinking",
+    "service_tier",
+    "role",
+    "content",
+    "type",
+    "text",
+    "cache_control",
+    "citations",
+    "id",
+    "name",
+    "input",
+    "tool_use_id",
+    "is_error",
+    "signature",
+    "source",
+    "title",
+    "context",
+    "media_type",
+    "data",
+    "description",
+    "input_schema",
+    "user_id",
+    "budget_tokens",
+    "disable_parallel_tool_use",
+    "ttl",
+    "enabled",
 }
 _BLOCK_KEYS = {
     "text": {"type", "text", "cache_control", "citations"},
@@ -104,6 +147,8 @@ def apply(body: dict[str, Any], replacements: dict[Path, str]) -> dict[str, Any]
     for path in sorted(keys, key=len, reverse=True):
         target = _container(out, path)
         old = path[-1].name
+        if keys[path] in target and keys[path] != old:
+            raise UnsupportedContent(path[:-1], "two keys map to the same substitute")
         renamed = {(keys[path] if k == old else k): v for k, v in target.items()}
         target.clear()
         target.update(renamed)
@@ -120,7 +165,7 @@ def _container(root: Any, path: Path) -> Any:
 def _keys(obj: dict[str, Any], allowed: set[str], path: Path, reason: str) -> None:
     for key in obj:
         if key not in allowed:
-            raise UnsupportedContent((*path, key), reason)
+            raise UnsupportedContent((*path, Key(str(key))), reason)
 
 
 def _text(obj: dict[str, Any], key: str, path: Path, default: str | None = None) -> str:
@@ -130,14 +175,15 @@ def _text(obj: dict[str, Any], key: str, path: Path, default: str | None = None)
     return value
 
 
-def _ident(value: Any, path: Path, pattern: re.Pattern[str] = _IDENT) -> None:
+def _ident(value: Any, path: Path, slots: list[Slot], pattern: re.Pattern[str] = _IDENT) -> None:
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise UnsupportedContent(path, "invalid identifier")
+    slots.append(Slot(path, Origin.IDENTIFIER, value))
 
 
 def _walk_controls(body: dict[str, Any], slots: list[Slot]) -> None:
     if "model" in body:
-        _ident(body["model"], ("model",), _MODEL)
+        _ident(body["model"], ("model",), slots, _MODEL)
     for key in ("max_tokens", "top_k"):
         if key in body and (isinstance(body[key], bool) or not isinstance(body[key], int)):
             raise UnsupportedContent((key,), "expected an integer")
@@ -148,7 +194,7 @@ def _walk_controls(body: dict[str, Any], slots: list[Slot]) -> None:
     if not isinstance(body.get("stream", False), bool):
         raise UnsupportedContent(("stream",), "expected a boolean")
     if "service_tier" in body:
-        _ident(body["service_tier"], ("service_tier",))
+        _ident(body["service_tier"], ("service_tier",), slots)
     metadata = body.get("metadata")
     if metadata is not None:
         if not isinstance(metadata, dict):
@@ -179,9 +225,9 @@ def _walk_controls(body: dict[str, Any], slots: list[Slot]) -> None:
             ("tool_choice",),
             "unknown tool_choice field",
         )
-        _ident(choice.get("type"), ("tool_choice", "type"))
+        _ident(choice.get("type"), ("tool_choice", "type"), slots)
         if "name" in choice:
-            _ident(choice["name"], ("tool_choice", "name"))
+            _ident(choice["name"], ("tool_choice", "name"), slots)
         if not isinstance(choice.get("disable_parallel_tool_use", False), bool):
             raise UnsupportedContent(
                 ("tool_choice", "disable_parallel_tool_use"), "expected a boolean"
@@ -191,22 +237,22 @@ def _walk_controls(body: dict[str, Any], slots: list[Slot]) -> None:
         if not isinstance(thinking, dict):
             raise UnsupportedContent(("thinking",), "thinking is not an object")
         _keys(thinking, {"type", "budget_tokens"}, ("thinking",), "unknown thinking field")
-        _ident(thinking.get("type"), ("thinking", "type"))
+        _ident(thinking.get("type"), ("thinking", "type"), slots)
         budget = thinking.get("budget_tokens", 0)
         if isinstance(budget, bool) or not isinstance(budget, int):
             raise UnsupportedContent(("thinking", "budget_tokens"), "expected an integer")
 
 
-def _cache_control(block: dict[str, Any], path: Path) -> None:
+def _cache_control(block: dict[str, Any], path: Path, slots: list[Slot]) -> None:
     cache = block.get("cache_control")
     if cache is None:
         return
     if not isinstance(cache, dict):
         raise UnsupportedContent((*path, "cache_control"), "cache_control is not an object")
     _keys(cache, {"type", "ttl"}, (*path, "cache_control"), "unknown cache_control field")
-    _ident(cache.get("type"), (*path, "cache_control", "type"))
+    _ident(cache.get("type"), (*path, "cache_control", "type"), slots)
     if "ttl" in cache:
-        _ident(cache["ttl"], (*path, "cache_control", "ttl"))
+        _ident(cache["ttl"], (*path, "cache_control", "ttl"), slots)
 
 
 def _walk_system(system: Any, slots: list[Slot]) -> None:
@@ -226,7 +272,7 @@ def _walk_system(system: Any, slots: list[Slot]) -> None:
 
 def _text_block(block: dict[str, Any], path: Path, origin: Origin, slots: list[Slot]) -> None:
     _keys(block, _BLOCK_KEYS["text"], path, "unknown text block field")
-    _cache_control(block, path)
+    _cache_control(block, path, slots)
     slots.append(Slot((*path, "text"), origin, _text(block, "text", path)))
     citations = block.get("citations")
     if citations is not None:
@@ -274,15 +320,15 @@ def _walk_block(
         _text_block(block, path, text_origin, slots)
         return
     _keys(block, _BLOCK_KEYS[kind], path, "unknown block field")
-    _cache_control(block, path)
+    _cache_control(block, path, slots)
     if kind == "tool_use":
-        _ident(block.get("id"), (*path, "id"))
-        _ident(block.get("name"), (*path, "name"))
+        _ident(block.get("id"), (*path, "id"), slots)
+        _ident(block.get("name"), (*path, "name"), slots)
         if not isinstance(block.get("input"), dict):
             raise UnsupportedContent((*path, "input"), "tool_use input is not an object")
         _walk_value(block["input"], (*path, "input"), Origin.TOOL_USE_INPUT, block["name"], slots)
     elif kind == "tool_result":
-        _ident(block.get("tool_use_id"), (*path, "tool_use_id"))
+        _ident(block.get("tool_use_id"), (*path, "tool_use_id"), slots)
         if not isinstance(block.get("is_error", False), bool):
             raise UnsupportedContent((*path, "is_error"), "expected a boolean")
         name = tool_names.get(block["tool_use_id"])
@@ -291,6 +337,7 @@ def _walk_block(
         signature = block.get("signature", "")
         if not isinstance(signature, str) or not _OPAQUE.fullmatch(signature):
             raise UnsupportedContent((*path, "signature"), "invalid signature")
+        slots.append(Slot((*path, "signature"), Origin.IDENTIFIER, signature))
         slots.append(Slot((*path, "thinking"), Origin.THINKING, _text(block, "thinking", path)))
     else:
         _walk_document(block, path, slots)
@@ -308,7 +355,7 @@ def _walk_tool_result(content: Any, path: Path, name: str | None, slots: list[Sl
         if not isinstance(block, dict) or block.get("type") != "text":
             raise UnsupportedContent((*path, k), "unsupported tool_result block")
         _keys(block, {"type", "text", "cache_control"}, (*path, k), "unknown block field")
-        _cache_control(block, (*path, k))
+        _cache_control(block, (*path, k), slots)
         slots.append(
             Slot((*path, k, "text"), Origin.TOOL_RESULT, _text(block, "text", (*path, k)), name)
         )
@@ -354,8 +401,8 @@ def _walk_tool(tool: Any, path: Path, slots: list[Slot]) -> None:
         path,
         "unknown tool field",
     )
-    _ident(tool.get("name"), (*path, "name"))
-    _cache_control(tool, path)
+    _ident(tool.get("name"), (*path, "name"), slots)
+    _cache_control(tool, path, slots)
     if tool.get("description") is not None:
         slots.append(
             Slot((*path, "description"), Origin.TOOL_DEFINITION, _text(tool, "description", path))
