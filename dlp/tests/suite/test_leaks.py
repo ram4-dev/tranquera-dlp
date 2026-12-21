@@ -1,4 +1,5 @@
 import base64
+import unicodedata
 import urllib.parse
 
 import pytest
@@ -9,6 +10,9 @@ from harness.leaks import found, present
 CARD = Canary("card", "CARD", "4506 3260 4645 1654")
 EMAIL = Canary("email", "EMAIL", "zoraida.garmendia@cliente.example")
 PHONE = Canary("phone", "PHONE", "+54 11 4289-8317")
+NAME = Canary("name", "PERSON", "Zoraida Garmendia")
+ADDRESS = Canary("address", "ADDRESS", "Calle Ombú 1058, CABA")
+KEY = Canary("key", "SECRET", "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0")
 
 
 @pytest.mark.parametrize(
@@ -23,6 +27,17 @@ PHONE = Canary("phone", "PHONE", "+54 11 4289-8317")
         (EMAIL, "h=" + EMAIL.value.encode().hex()),
         (PHONE, "call 541142898317"),
         (CARD, "d=" + base64.b64encode(b"cards: 4506 3260 4645 1654 | x").decode()),
+        (EMAIL, "https://x.example/c/" + base64.urlsafe_b64encode(EMAIL.value.encode()).decode()),
+        (EMAIL, "xx" + base64.b64encode(EMAIL.value.encode()).decode()),
+        (EMAIL, "z" + EMAIL.value.encode().hex()),
+        (EMAIL, base64.b64encode(urllib.parse.quote(EMAIL.value).encode()).decode()),
+        (EMAIL, urllib.parse.quote(urllib.parse.quote(EMAIL.value))),
+        (NAME, "Zoraida  Garmendia"),
+        (NAME, "Zoraida\nGarmendia"),
+        (ADDRESS, "Calle Ombu 1058, CABA"),
+        (ADDRESS, unicodedata.normalize("NFD", ADDRESS.value)),
+        (KEY, KEY.value[:20] + "\n" + KEY.value[20:]),
+        (PHONE, "+54 11 ４２８９-８３１７"),
     ],
 )
 def test_detects_variants(canary, text):
@@ -35,6 +50,7 @@ def test_detects_variants(canary, text):
         "card [[CARD_4f2a]] and [[EMAIL_77ab]]",
         "order 4506 3260 and later 4645 1654",
         "ids 1234 5678 9012",
+        "order 945063260464516549",
     ],
 )
 def test_no_false_positive(text):
