@@ -57,7 +57,12 @@ def _unescape_json(text: str) -> str:
         except ValueError:
             return match.group(0)
 
-    return _JSON_ESCAPE.sub(decode, text)
+    for _ in range(_MAX_DEPTH + 1):
+        unescaped = _JSON_ESCAPE.sub(decode, text.replace("\\\\", "\\"))
+        if unescaped == text:
+            break
+        text = unescaped
+    return text
 
 
 def expand(text: str, depth: int = 0) -> str:
@@ -65,7 +70,7 @@ def expand(text: str, depth: int = 0) -> str:
     parts = [text]
     current = text
     for _ in range(_MAX_DEPTH):
-        unquoted = urllib.parse.unquote_plus(current)
+        unquoted = _unescape_json(urllib.parse.unquote_plus(current))
         if unquoted == current:
             break
         parts.append(unquoted)
