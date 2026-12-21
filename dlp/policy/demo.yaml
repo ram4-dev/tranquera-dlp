@@ -16,18 +16,20 @@ sources:
     from: EMAIL
 
 patterns:
+  - type: INTERNAL_ID
+    regex: "\\bCTR-\\d{4}-[A-Z]{2}\\b"
   - type: ADDRESS
     regex: "(?:Calle|Avenida|Av\\.|Pasaje|Pje\\.)\\s+[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+(?:\\s+[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+)*\\s+\\d{1,5}(?:,\\s*[A-ZÁÉÍÓÚÑ][\\wáéíóúñ]+)?"
 
 reply:
-  rehydrate: [EMAIL, PHONE, PERSON, ADDRESS, NATIONAL_ID]
+  rehydrate: [EMAIL, PHONE, PERSON, ADDRESS, NATIONAL_ID, INTERNAL_ID]
   never_in_urls: true
 
 tools:
   crm_lookup:
     rehydrate: [EMAIL, PERSON]
   send_email:
-    rehydrate: [EMAIL, PERSON, PHONE, ADDRESS]
+    rehydrate: [EMAIL, PERSON, PHONE, ADDRESS, INTERNAL_ID]
     fields: [to, subject, body]
     allow:
       to:

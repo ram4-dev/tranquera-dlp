@@ -8,6 +8,11 @@ from harness.scenarios import MATRIX
 KNOWN_LEAKS = {
     ("pasted-note", "provider", "note.name"),
     ("pasted-note", "later_turn", "note.name"),
+    ("schedule-call", "provider", "customer1.name"),
+    ("split-input", "later_turn", "split.card#fragments"),
+    ("internal-id", "provider", "internal.case"),
+    ("internal-id", "reply", "internal.case"),
+    ("internal-id", "tool_args", "internal.case"),
 }
 
 

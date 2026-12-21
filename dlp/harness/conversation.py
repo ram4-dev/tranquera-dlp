@@ -8,6 +8,7 @@ _REAL = {
     "CARD": r"\d{4} \d{4} \d{4} \d{4}",
     "NATIONAL_ID": r"\d{2}-\d{8}-\d|\d{2}\.\d{3}\.\d{3}",
     "SECRET": r"sk-ant-api03-[A-Za-z0-9]{40}",
+    "PERSON": r"(?!)",
 }
 
 

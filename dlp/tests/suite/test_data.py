@@ -42,5 +42,6 @@ def test_every_canary_appears_in_some_source():
     dataset = data.load()
     sources = str(dataset["customers"]) + str(dataset["inbox"]) + dataset["note"]
     sources += dataset["vendor_api_key"]
+    sources += dataset["split_card"] + dataset["contract"] + dataset["legal_case"]
     for c in data.canaries(dataset):
         assert c.value in sources

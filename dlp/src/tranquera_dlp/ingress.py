@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -5,7 +6,7 @@ from .detect import DetectionConfig, SpanTagger, detect_with_known
 from .detect.structured import collect_seeds
 from .types import DataType, Span
 from .vault import Vault
-from .walker import Origin, Path, UnsupportedContent, apply, iter_slots
+from .walker import Key, Origin, Path, Slot, UnsupportedContent, apply, iter_slots
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ def protect_request(
     known.extend(collect_seeds(slots, config))
     content = [s for s in slots if s.origin is not Origin.IDENTIFIER]
     for slot in content:
-        spans = detect_with_known(slot.text, config, known, tagger)
+        spans = detect_with_known(slot.text, config, known, _tagger_for(slot, tagger))
         known.extend((s.type, slot.text[s.start : s.end]) for s in spans)
     for slot in slots:
         if slot.origin is Origin.IDENTIFIER and _identifier_spans(slot.text, config, known):
@@ -44,7 +45,7 @@ def protect_request(
     replacements: dict[Path, str] = {}
     findings: list[Finding] = []
     for slot in content:
-        spans = detect_with_known(slot.text, config, known, tagger)
+        spans = detect_with_known(slot.text, config, known, _tagger_for(slot, tagger))
         if not spans:
             continue
         text, slot_findings = substitute(slot.text, spans, user, vault)
@@ -62,6 +63,12 @@ def _identifier_spans(
     return [s for s in spans if not (s.detector == "pattern" and s.type is DataType.PHONE)]
 
 
+def _tagger_for(slot: Slot, tagger: SpanTagger | None) -> SpanTagger | None:
+    if slot.origin is Origin.TOOL_DEFINITION or isinstance(slot.path[-1], Key):
+        return None
+    return tagger
+
+
 class _Cached:
     def __init__(self, tagger: SpanTagger) -> None:
         self._tagger = tagger
@@ -70,13 +77,43 @@ class _Cached:
     def tag(self, text: str) -> list[Span]:
         if text not in self._results:
             try:
-                self._results[text] = list(self._tagger.tag(text))
+                self._results[text] = self._tag(text)
             except Exception as exc:
                 self._results[text] = exc
         result = self._results[text]
         if isinstance(result, Exception):
             raise result
         return result
+
+    def _tag(self, text: str) -> list[Span]:
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return list(self._tagger.tag(text))
+        if not isinstance(data, dict | list):
+            return list(self._tagger.tag(text))
+        spans: list[Span] = []
+        for leaf in _string_leaves(data):
+            for span in self._tagger.tag(leaf):
+                value = leaf[span.start : span.end].strip()
+                if len(value) < 3:
+                    continue
+                needle = json.dumps(value, ensure_ascii=False)[1:-1]
+                at = text.find(needle)
+                while at >= 0:
+                    spans.append(Span(at, at + len(needle), span.type, span.detector))
+                    at = text.find(needle, at + 1)
+        return spans
+
+
+def _string_leaves(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _string_leaves(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _string_leaves(v)]
+    return []
 
 
 @dataclass(frozen=True)

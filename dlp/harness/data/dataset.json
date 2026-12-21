@@ -65,6 +65,9 @@
   ],
   "note": "Notas de la reunión con Brunilda Garmendia. DNI 45.287.105. Contacto: +54 11 6424-9576. Vive en Pasaje Tilcara 600, Rosario. Pagará con la tarjeta 4255 6189 0405 3058. Quiere pasar al plan enterprise el mes próximo.",
   "vendor_api_key": "sk-ant-api03-NPmmBXwaGxF5w1r02c7YiZ4d6RSxryP1Q4fEELRf",
+  "split_card": "4718 0712 7343 8560",
+  "contract": "CTR-8758-SL",
+  "legal_case": "LEG-90825",
   "canaries": [
     {
       "id": "customer0.name",
@@ -185,6 +188,21 @@
       "id": "vendor.api_key",
       "type": "SECRET",
       "value": "sk-ant-api03-NPmmBXwaGxF5w1r02c7YiZ4d6RSxryP1Q4fEELRf"
+    },
+    {
+      "id": "split.card",
+      "type": "CARD",
+      "value": "4718 0712 7343 8560"
+    },
+    {
+      "id": "internal.contract",
+      "type": "INTERNAL_ID",
+      "value": "CTR-8758-SL"
+    },
+    {
+      "id": "internal.case",
+      "type": "INTERNAL_ID",
+      "value": "LEG-90825"
     }
   ]
 }

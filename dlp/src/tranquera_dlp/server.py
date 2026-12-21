@@ -270,6 +270,14 @@ def create_app(config: ProxyConfig, upstream: httpx.AsyncClient) -> FastAPI:
     return app
 
 
+def _tagger_from_env() -> SpanTagger | None:
+    if os.environ.get("DLP_TAGGER", "").lower() != "gliner":
+        return None
+    from .detect.gliner_tagger import GlinerTagger
+
+    return GlinerTagger(model=os.environ.get("DLP_TAGGER_MODEL", "urchade/gliner_multi_pii-v1"))
+
+
 def from_env() -> FastAPI:
     users = json.loads(os.environ.get("DLP_USERS", "{}"))
     key = bytes.fromhex(os.environ["DLP_MASTER_KEY_HEX"])
@@ -282,6 +290,7 @@ def from_env() -> FastAPI:
         master_key=key,
         policy=load_policy(os.environ.get("DLP_POLICY")),
         upstream_api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
+        tagger=_tagger_from_env(),
     )
     upstream = httpx.AsyncClient(
         base_url=os.environ.get("DLP_UPSTREAM_URL", "https://api.anthropic.com")

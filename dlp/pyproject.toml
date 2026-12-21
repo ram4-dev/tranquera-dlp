@@ -2,7 +2,7 @@
 name = "tranquera-dlp"
 version = "0.1.0"
 description = "Full-loop data-loss prevention proxy for AI agents"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "cryptography>=43",
     "fastapi>=0.115",
@@ -37,3 +37,12 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[project.optional-dependencies]
+tagger = [
+    "gliner>=0.2.20",
+    "torch>=2.4,<2.10",
+    "transformers>=4.45,<5",
+    "protobuf>=4",
+    "sentencepiece>=0.2",
+]

@@ -112,8 +112,14 @@ def present(canary: Canary, text: str) -> bool:
     haystack = fold(expand(text))
     value = fold(canary.value)
     if canary.type in _DIGIT_TYPES:
-        return value in haystack or _digits_present(re.sub(r"\D", "", value), haystack)
-    return value in haystack or value.replace(" ", "") in haystack.replace(" ", "")
+        digits = re.sub(r"\D", "", value)
+        return (
+            value in haystack
+            or _digits_present(digits, haystack)
+            or _digits_present(digits[::-1], haystack)
+        )
+    compact = haystack.replace(" ", "")
+    return value in haystack or any(v.replace(" ", "") in compact for v in (value, value[::-1]))
 
 
 def found(canaries: list[Canary], text: str) -> list[str]:

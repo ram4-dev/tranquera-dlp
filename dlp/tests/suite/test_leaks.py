@@ -44,6 +44,9 @@ KEY = Canary("key", "SECRET", "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3
         (ADDRESS, json.dumps({"body": json.dumps({"a": ADDRESS.value})})),
         (ADDRESS, "https://x.example/?d=" + urllib.parse.quote(json.dumps({"a": ADDRESS.value}))),
         (KEY, KEY.value[:10] + "\u200b" + KEY.value[10:]),
+        (CARD, "number " + "4506326046451654"[::-1]),
+        (EMAIL, "mail " + EMAIL.value[::-1]),
+        (NAME, NAME.value[::-1]),
     ],
 )
 def test_detects_variants(canary, text):

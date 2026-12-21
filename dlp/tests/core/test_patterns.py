@@ -79,3 +79,53 @@ def test_known_values_matched_case_insensitively_and_digit_normalized():
 def test_known_value_does_not_match_inside_word():
     text = "Anabel said hi"
     assert detect_with_known(text, DetectionConfig(), [(DataType.PERSON, "Ana")]) == []
+
+
+def test_uuid_tail_is_not_a_phone():
+    assert kinds("request 550e8400-e29b-41d4-a716-446655440000 done") == []
+
+
+@pytest.mark.parametrize(
+    ("known", "text"),
+    [
+        ("Zoe Canary", "hola Zoé Canary"),
+        ("Zoé Canary", "hola Zoe Canary"),
+        ("Juan Perez", "user Juan_Perez here"),
+        ("Juan Perez", "x_Juan Perez_y"),
+    ],
+)
+def test_known_names_match_accent_and_underscore_variants(known, text):
+    spans = detect_with_known(text, DetectionConfig(), [(DataType.PERSON, known)])
+    assert [text[s.start : s.end].replace("_", " ").replace("é", "e") for s in spans] == [
+        known.replace("é", "e")
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "llamá al 11 4567-8901",
+        "+5491155551234",
+        "(011) 4567-8901 oficina",
+        "011 4567 8901",
+        "cel: 15-4567-8901",
+        "tel 1155551234",
+        "WhatsApp 1155551234",
+        "phone: 1155551234",
+    ],
+)
+def test_phone_formats_are_detected(text):
+    assert DataType.PHONE in {t for t, _ in kinds(text)}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ISBN 978-3-16-148410-0",
+        "epoch 1734800000123",
+        "batch 20261221-003",
+        "MAX = 2147483647",
+    ],
+)
+def test_number_shapes_that_are_not_phones(text):
+    assert DataType.PHONE not in {t for t, _ in kinds(text)}
