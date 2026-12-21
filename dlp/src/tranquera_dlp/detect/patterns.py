@@ -8,10 +8,10 @@ from ..types import DataType, Span
 _EMAIL = re.compile(
     r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
 )
-_CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d])")
+_CARD = re.compile(r"(?<!\d)(?<!\d-)\d(?:[ -]?\d){12,18}(?!\d)")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
-_CUIT = re.compile(r"(?<![\d-])(?:20|23|24|27|30|33|34)-?\d{8}-?\d(?![\d-])")
-_DNI = re.compile(r"(?<![\d.])\d{1,2}\.?\d{3}\.?\d{3}(?![\d.])")
+_CUIT = re.compile(r"(?<!\d)(?<!\d-)(?:20|23|24|27|30|33|34)-?\d{8}-?\d(?!\d)(?!-\d)")
+_DNI = re.compile(r"(?<!\d)(?<!\d\.)\d{1,2}\.?\d{3}\.?\d{3}(?!\d)(?!\.\d)")
 _DNI_CONTEXT = re.compile(r"(?i)(?:\bdni\b|d\.n\.i|documento)[^\n]{0,25}$")
 _PHONE = re.compile(
     r"(?<![\w+])(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{1,4}\)?[\s.-]?)?\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?![\w])"
