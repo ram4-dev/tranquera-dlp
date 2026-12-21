@@ -129,6 +129,8 @@ The proxy listens on `127.0.0.1:8787` and speaks the Anthropic Messages API. Poi
 
 `make demo` starts the proxy on real sockets in front of the scripted model, runs an agent through it and prints both sides, so the substitution and the policy decisions are visible:
 
+Substitute ids depend on a random vault key, so they differ on every run.
+
 ```
 --- Turn 1: the user typed ---
 Summarize my latest emails.
