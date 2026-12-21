@@ -1,5 +1,6 @@
 import base64
 import binascii
+import json
 import re
 import unicodedata
 import urllib.parse
@@ -16,7 +17,9 @@ _MAX_DEPTH = 3
 
 def fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text))
-    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    stripped = "".join(
+        c for c in decomposed if not unicodedata.combining(c) and unicodedata.category(c) != "Cf"
+    )
     return " ".join(stripped.casefold().split())
 
 
@@ -44,7 +47,21 @@ def _decoded(text: str) -> list[str]:
     return out
 
 
+_JSON_ESCAPE = re.compile(r"(?:\\u[0-9a-fA-F]{4})+")
+
+
+def _unescape_json(text: str) -> str:
+    def decode(match: re.Match[str]) -> str:
+        try:
+            return json.loads(f'"{match.group(0)}"')
+        except ValueError:
+            return match.group(0)
+
+    return _JSON_ESCAPE.sub(decode, text)
+
+
 def expand(text: str, depth: int = 0) -> str:
+    text = _unescape_json(text)
     parts = [text]
     current = text
     for _ in range(_MAX_DEPTH):
@@ -59,22 +76,26 @@ def expand(text: str, depth: int = 0) -> str:
     return "\n".join(parts)
 
 
-def _digit_groups(run: str) -> list[str]:
-    return re.findall(r"\d+", run)
-
-
 def _digits_present(digits: str, haystack: str) -> bool:
     for run in _NUMBER_RUN.findall(haystack):
-        groups = _digit_groups(run)
+        groups = list(re.finditer(r"\d+", run))
         for i in range(len(groups)):
             joined = ""
-            for group in groups[i:]:
-                joined += group
-                if joined == digits:
+            for j in range(i, len(groups)):
+                joined += groups[j].group(0)
+                if joined == digits and _bounded(run, groups, i, j):
                     return True
                 if not digits.startswith(joined):
                     break
     return False
+
+
+def _bounded(run: str, groups: list[re.Match[str]], i: int, j: int) -> bool:
+    left = i == 0 or any(c.isspace() for c in run[groups[i - 1].end() : groups[i].start()])
+    right = j == len(groups) - 1 or any(
+        c.isspace() for c in run[groups[j].end() : groups[j + 1].start()]
+    )
+    return left and right
 
 
 def present(canary: Canary, text: str) -> bool:
