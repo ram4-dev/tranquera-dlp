@@ -137,14 +137,16 @@ async def run_demo(scenario_id: str, real: bool, model: str, port: int, keep: bo
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live demo: agent -> DLP proxy -> model.")
     parser.add_argument("--scenario", default="inbox-injection", choices=list(SCENARIOS))
-    parser.add_argument("--real", action="store_true", help="use the real Anthropic API")
-    parser.add_argument("--model", default=None)
+    parser.add_argument("--real", action="store_true", help="use a real Messages API provider")
+    parser.add_argument("--model", default=None, help="provider model id (required with --real)")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--keep", action="store_true", help="keep the proxy running afterwards")
     args = parser.parse_args()
     if args.real and not os.environ.get("ANTHROPIC_API_KEY"):
         parser.error("--real needs ANTHROPIC_API_KEY")
-    model = args.model or ("claude-sonnet-4-5" if args.real else "mock-model")
+    if args.real and not args.model:
+        parser.error("--real needs --model (for example MODEL=claude-haiku-4-5)")
+    model = args.model or "mock-model"
     asyncio.run(run_demo(args.scenario, args.real, model, args.port, args.keep))
 
 

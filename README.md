@@ -15,7 +15,7 @@ make eval    # lint, tests, and the leak report in dlp/reports/latest/results.md
 make demo    # live demo: agent -> DLP proxy -> scripted model, with both sides printed
 ```
 
-`make eval-tagger` adds the optional local GLiNER tagger to the report (installs the `tagger` extra and downloads its 1.1 GB model once). `make demo-real` runs the demo against the real Anthropic API with `ANTHROPIC_API_KEY`. Each target is a one-line wrapper over the commands described below.
+`make eval-tagger` adds the optional local GLiNER tagger to the report (installs the `tagger` extra and downloads its 1.1 GB model once). `make demo-real SCENARIO=inbox-injection MODEL=<model id>` runs the demo against a real Messages API provider with `ANTHROPIC_API_KEY`. Each target is a one-line wrapper over the commands described below.
 
 ## The problem
 
@@ -149,7 +149,16 @@ tool:send_email: to outside allowed destinations
 tool:http_fetch: url outside allowed destinations
 ```
 
-Pick another scenario with `make demo SCENARIO=crm-followup` (any id from `dlp/harness/scenarios.py`), keep the proxy up with `--keep`, or use the real provider with `make demo-real SCENARIO=inbox-injection MODEL=claude-sonnet-4-5` (needs `ANTHROPIC_API_KEY`; the scripted model is replaced, the policy is the same).
+Pick another scenario with `make demo SCENARIO=crm-followup` (any id from `dlp/harness/scenarios.py`), or keep the proxy up with `--keep`.
+
+With a real model, the scripted model is replaced by whatever the provider returns and the model decides on its own what to call; the tools, the dummy data, the policy and the prints are the same:
+
+```sh
+export ANTHROPIC_API_KEY=<provider key>
+make demo-real SCENARIO=inbox-injection MODEL=<model id>
+```
+
+`DLP_UPSTREAM_URL` points the proxy at any endpoint that speaks the Anthropic Messages API (default `https://api.anthropic.com`). This path also exercises provider-specific response fields: the first real run found that a provider added `caller` to `tool_use` blocks, which the walker now accepts as an identifier (issue #11).
 
 ## Expected redactions
 
