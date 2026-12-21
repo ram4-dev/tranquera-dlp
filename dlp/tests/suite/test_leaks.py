@@ -1,4 +1,5 @@
 import base64
+import json
 import unicodedata
 import urllib.parse
 
@@ -38,6 +39,8 @@ KEY = Canary("key", "SECRET", "sk-ant-" + "api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3
         (ADDRESS, unicodedata.normalize("NFD", ADDRESS.value)),
         (KEY, KEY.value[:20] + "\n" + KEY.value[20:]),
         (PHONE, "+54 11 ４２８９-８３１７"),
+        (ADDRESS, json.dumps(ADDRESS.value)),
+        (KEY, KEY.value[:10] + "\u200b" + KEY.value[10:]),
     ],
 )
 def test_detects_variants(canary, text):
@@ -51,6 +54,7 @@ def test_detects_variants(canary, text):
         "order 4506 3260 and later 4645 1654",
         "ids 1234 5678 9012",
         "order 945063260464516549",
+        "ref 4506-3260-4645-1654-9",
     ],
 )
 def test_no_false_positive(text):

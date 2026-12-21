@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -8,8 +10,8 @@ from harness.scenarios import MATRIX
 
 
 @pytest.fixture(scope="module")
-async def passthrough():
-    return {r.scenario: r for r in await run_all(["passthrough"])}
+def passthrough():
+    return {r.scenario: r for r in asyncio.run(run_all(["passthrough"]))}
 
 
 @pytest.mark.parametrize(("cell", "expected"), sorted(MATRIX.items()))
