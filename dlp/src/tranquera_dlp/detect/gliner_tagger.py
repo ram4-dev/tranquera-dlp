@@ -4,6 +4,45 @@ from ..types import DataType, Span
 
 DEFAULT_MODEL = "urchade/gliner_multi_pii-v1"
 DEFAULT_LABELS = {"person": DataType.PERSON, "street address": DataType.ADDRESS}
+_NOT_NAMES = {
+    "i",
+    "you",
+    "he",
+    "she",
+    "we",
+    "they",
+    "me",
+    "him",
+    "her",
+    "us",
+    "them",
+    "yo",
+    "vos",
+    "tú",
+    "usted",
+    "él",
+    "ella",
+    "nosotros",
+    "ellos",
+    "user",
+    "assistant",
+    "operator",
+    "customer",
+    "client",
+    "cliente",
+    "usuario",
+}
+
+
+def plausible(type: DataType, value: str) -> bool:
+    words = value.split()
+    if not words:
+        return False
+    if type is DataType.PERSON:
+        return all(w[0].isupper() for w in words) and not all(
+            w.casefold() in _NOT_NAMES for w in words
+        )
+    return any(c.isupper() or c.isdigit() for c in value)
 
 
 class GlinerTagger:
@@ -28,11 +67,14 @@ class GlinerTagger:
             for entity in self._model.predict_entities(
                 chunk, list(self._labels), threshold=self._threshold
             ):
+                type = self._labels[entity["label"]]
+                if not plausible(type, chunk[entity["start"] : entity["end"]]):
+                    continue
                 spans.append(
                     Span(
                         offset + entity["start"],
                         offset + entity["end"],
-                        self._labels[entity["label"]],
+                        type,
                         "tagger",
                     )
                 )

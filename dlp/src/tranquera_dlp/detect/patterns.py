@@ -14,7 +14,13 @@ _CUIT = re.compile(r"(?<!\d)(?<!\d-)(?:20|23|24|27|30|33|34)-?\d{8}-?\d(?!\d)(?!
 _DNI = re.compile(r"(?<!\d)(?<!\d\.)\d{1,2}\.?\d{3}\.?\d{3}(?!\d)(?!\.\d)")
 _DNI_CONTEXT = re.compile(r"(?i)(?:\bdni\b|d\.n\.i|documento)[^\n]{0,25}$")
 _PHONE = re.compile(
-    r"(?<![\w+])(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{1,4}\)?[\s.-]?)?\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?![\w])"
+    r"(?<![\w+])(?<![0-9A-Fa-f]{4}-)(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{1,4}\)?[\s.-]?)?\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?![\w])"
+)
+_PHONE_PAREN = re.compile(r"(?<![\w+])\(\d{2,4}\)\s?\d{3,4}[\s.-]?\d{4}(?![\w])")
+_PHONE_SHAPE = re.compile(r"\d{3,4}[\s.-]\d{4}$")
+_PHONE_CONTEXT = re.compile(
+    r"(?i)(?:\btel|tel[eé]fono|phone|\bcel|celular|whats ?app|\bwa\b|contacto|llam|\bcall|"
+    r"\bmobile|\bm[oó]vil)[^\n]{0,25}$"
 )
 _SECRET_PREFIXED = re.compile(
     r"sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}"
@@ -83,6 +89,15 @@ def pattern_spans(text: str, custom: list[tuple[DataType, re.Pattern[str]]]) -> 
         if _DNI_CONTEXT.search(text[: m.start()]):
             spans.append(Span(m.start(), m.end(), DataType.NATIONAL_ID, "pattern"))
     for m in _matches(_PHONE, text, lambda s: 8 <= len(_digits(s)) <= 15):
+        value = m.group(0)
+        if not (
+            value.startswith("+")
+            or _PHONE_SHAPE.search(value)
+            or _PHONE_CONTEXT.search(text[: m.start()])
+        ):
+            continue
+        spans.append(Span(m.start(), m.end(), DataType.PHONE, "pattern"))
+    for m in _PHONE_PAREN.finditer(text):
         spans.append(Span(m.start(), m.end(), DataType.PHONE, "pattern"))
     for m in _SECRET_PREFIXED.finditer(text):
         spans.append(Span(m.start(), m.end(), DataType.SECRET, "pattern"))

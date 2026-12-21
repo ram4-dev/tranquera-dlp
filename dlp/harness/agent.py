@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,6 +15,7 @@ MAX_STEPS = 8
 class Transcript:
     replies: list[list[str]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    latencies_ms: list[float] = field(default_factory=list)
 
 
 async def converse(
@@ -40,7 +42,9 @@ async def converse(
                 "tools": TOOL_DEFS,
                 "stream": stream,
             }
+            started = time.perf_counter()
             response = await client.post("/v1/messages", json=body, headers={"x-api-key": api_key})
+            transcript.latencies_ms.append((time.perf_counter() - started) * 1000)
             if response.status_code != 200:
                 transcript.errors.append(f"{response.status_code}: {response.text[:200]}")
                 break

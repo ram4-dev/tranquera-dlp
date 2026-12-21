@@ -11,6 +11,7 @@ class DataType(StrEnum):
     PERSON = "PERSON"
     ADDRESS = "ADDRESS"
     SECRET = "SECRET"
+    INTERNAL_ID = "INTERNAL_ID"
     SENSITIVE = "SENSITIVE"
 
 

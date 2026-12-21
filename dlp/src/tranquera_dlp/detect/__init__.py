@@ -20,6 +20,7 @@ _PRIORITY = [
     DataType.PHONE,
     DataType.PERSON,
     DataType.ADDRESS,
+    DataType.INTERNAL_ID,
     DataType.SENSITIVE,
 ]
 
