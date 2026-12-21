@@ -46,7 +46,7 @@ def detect_with_known(
         return []
     if tagger is not None:
         try:
-            tagged = list(tagger.tag(text))
+            tagged = [s for s in tagger.tag(text) if _plausible(text[s.start : s.end])]
         except Exception:
             return [Span(0, len(text), DataType.SENSITIVE, "tagger_failure")]
     else:
@@ -56,6 +56,13 @@ def detect_with_known(
     tokens = [(s, e) for s, e, _, _ in find_tokens(text)]
     candidates = [c for c in candidates if not any(c.start < e and s < c.end for s, e in tokens)]
     return _merge(candidates)
+
+
+_STRUCTURAL = set('"{}[]:\\')
+
+
+def _plausible(value: str) -> bool:
+    return bool(value.strip()) and not (_STRUCTURAL & set(value)) and "\n" not in value
 
 
 def _merge(spans: list[Span]) -> list[Span]:

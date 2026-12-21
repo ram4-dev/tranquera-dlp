@@ -152,7 +152,26 @@ POLICY_PATH = Path(__file__).parent.parent / "policy" / "demo.yaml"
 DEMO_MASTER_KEY = bytes(range(32))
 
 
+_TAGGER: list[Any] = []
+
+
+def shared_tagger() -> Any:
+    if not _TAGGER:
+        from tranquera_dlp.detect.gliner_tagger import GlinerTagger
+
+        _TAGGER.append(GlinerTagger())
+    return _TAGGER[0]
+
+
+def tagger_available() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("gliner") is not None
+
+
 class DlpGateway:
+    tagger: bool = False
+
     def __init__(self, upstream: httpx.AsyncClient, workdir: Path) -> None:
         from tranquera_dlp.policy import load_policy
         from tranquera_dlp.server import ProxyConfig, create_app
@@ -168,6 +187,7 @@ class DlpGateway:
             audit_path=workdir / "audit.sqlite",
             master_key=DEMO_MASTER_KEY,
             policy=load_policy(POLICY_PATH),
+            tagger=shared_tagger() if self.tagger else None,
         )
         self.app = create_app(self.config, upstream)
 
@@ -177,8 +197,14 @@ class DlpGateway:
         return "\n".join(self._capture.lines) + "\n" + rows
 
 
+class DlpTaggerGateway(DlpGateway):
+    tagger = True
+
+
 GATEWAYS: dict[str, GatewayFactory] = {
     "passthrough": PassthroughGateway,
     "legacy": LegacyTranqueraGateway,
     "dlp": DlpGateway,
 }
+if tagger_available():
+    GATEWAYS["dlp+tagger"] = DlpTaggerGateway
