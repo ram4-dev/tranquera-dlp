@@ -65,6 +65,14 @@ def _strip_server_tools(body: dict[str, Any]) -> int:
 _MAX_CONTINUATIONS = 2
 
 
+def _sibling_notice(block: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "text",
+        "text": f"[Tranquera DLP withheld a call to {block.get('name')}: "
+        "another call in the same step was blocked]",
+    }
+
+
 def _continue_after_block(
     body: dict[str, Any], raw: dict[str, Any], blocked: list[Blocked]
 ) -> dict[str, Any]:
@@ -168,9 +176,15 @@ def create_app(config: ProxyConfig, upstream: httpx.AsyncClient) -> FastAPI:
         body["stream"] = False
         notices: list[dict[str, Any]] = []
         for attempt in range(_MAX_CONTINUATIONS + 1):
-            response = await upstream.post(
-                "/v1/messages", json=body, headers=headers(request), timeout=600
-            )
+            try:
+                response = await upstream.post(
+                    "/v1/messages", json=body, headers=headers(request), timeout=600
+                )
+            except httpx.HTTPError:
+                audit.record(
+                    trace, user, "egress", "reply", action="error", reason="upstream unreachable"
+                )
+                return _error(502, "api_error", "upstream unreachable")
             if response.status_code != 200:
                 audit.record(
                     trace,
@@ -205,7 +219,14 @@ def create_app(config: ProxyConfig, upstream: httpx.AsyncClient) -> FastAPI:
                     d.action.value,
                     d.reason,
                 )
-            if not egress.blocked or attempt == _MAX_CONTINUATIONS:
+            if not egress.blocked:
+                break
+            if attempt == _MAX_CONTINUATIONS:
+                egress.message["content"] = [
+                    _sibling_notice(b) if b.get("type") == "tool_use" else b
+                    for b in egress.message["content"]
+                ]
+                egress.message["stop_reason"] = "end_turn"
                 break
             notices.extend(
                 {"type": "text", "text": f"[Tranquera DLP blocked a call to {b.name}: {b.reason}]"}
@@ -234,9 +255,12 @@ def create_app(config: ProxyConfig, upstream: httpx.AsyncClient) -> FastAPI:
             return outcome
         _, _, body = outcome
         body.pop("stream", None)
-        response = await upstream.post(
-            "/v1/messages/count_tokens", json=body, headers=headers(request)
-        )
+        try:
+            response = await upstream.post(
+                "/v1/messages/count_tokens", json=body, headers=headers(request)
+            )
+        except httpx.HTTPError:
+            return _error(502, "api_error", "upstream unreachable")
         return Response(
             response.content, response.status_code, media_type=response.headers.get("content-type")
         )

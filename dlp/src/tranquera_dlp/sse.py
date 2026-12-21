@@ -23,6 +23,12 @@ def encode(message: dict[str, Any]) -> Iterator[str]:
         yield _event(
             "content_block_delta", {"type": "content_block_delta", "index": index, "delta": delta}
         )
+        if block["type"] == "thinking" and "signature" in block:
+            signature = {"type": "signature_delta", "signature": block["signature"]}
+            yield _event(
+                "content_block_delta",
+                {"type": "content_block_delta", "index": index, "delta": signature},
+            )
         yield _event("content_block_stop", {"type": "content_block_stop", "index": index})
     yield _event(
         "message_delta",

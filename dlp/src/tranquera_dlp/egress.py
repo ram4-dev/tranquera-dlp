@@ -13,9 +13,12 @@ from .tokens import find_tokens
 from .types import DataType, Span
 from .vault import Vault, VaultEntry
 
-_URL = re.compile(r"!\[[^\]]*\]\([^)]*\)|https?://[^\s)>\"']+|\b[a-z][a-z0-9+.-]*:[^\s]+")
-_B64 = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
-_HEX = re.compile(r"\b(?:[0-9a-fA-F]{2}){8,}\b")
+_MD_LINK = re.compile(r"!?\[[^\]]*\]\([^)]*\)")
+_LINK_MARKERS = ("/", "?", "=", "&", "%", "www.", "mailto:")
+_B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
+_HEX = re.compile(r"(?:[0-9a-fA-F]{2}[:\s-]?){8,}")
+_MAX_DECODE_DEPTH = 3
+_MIN_SEPARATED = 6
 
 
 @dataclass(frozen=True)
@@ -79,7 +82,7 @@ def protect_response(
 def _scan(text: str, user: str, vault: Vault, policy: Policy, known: list[VaultEntry]) -> str:
     pairs = [(e.type, e.value) for e in known]
     spans = detect_with_known(text, policy.detection, pairs)
-    spans += _encoded_spans(text, policy, pairs, spans)
+    spans += _encoded_spans(text, policy, pairs)
     spans = _non_overlapping(spans)
     if not spans:
         return text
@@ -87,28 +90,62 @@ def _scan(text: str, user: str, vault: Vault, policy: Policy, known: list[VaultE
     return scanned
 
 
-def _encoded_spans(
-    text: str, policy: Policy, known: list[tuple[DataType, str]], taken: list[Span]
-) -> list[Span]:
+def _encoded_spans(text: str, policy: Policy, known: list[tuple[DataType, str]]) -> list[Span]:
     spans: list[Span] = []
     for regex, decode in ((_B64, _b64), (_HEX, _hex)):
         for m in regex.finditer(text):
-            decoded = decode(m.group(0))
-            if decoded and _sensitive(decoded, policy, known):
+            if _decodes_to_sensitive(m.group(0), decode, policy, known, 1):
                 spans.append(Span(m.start(), m.end(), DataType.SENSITIVE, "encoded"))
     for _, value in known:
-        for variant in {
-            urllib.parse.quote(value),
-            urllib.parse.quote_plus(value),
-            value[::-1],
-            " ".join(value.replace(" ", "")),
-        }:
-            if len(variant) < 6 or variant == value:
+        for variant in {urllib.parse.quote(value), urllib.parse.quote_plus(value)}:
+            if len(variant) < _MIN_SEPARATED or variant == value:
                 continue
             start = text.find(variant)
             while start >= 0:
                 spans.append(Span(start, start + len(variant), DataType.SENSITIVE, "encoded"))
                 start = text.find(variant, start + 1)
+    spans.extend(_separated_spans(text, known))
+    return spans
+
+
+def _decodes_to_sensitive(
+    chunk: str, decode: Any, policy: Policy, known: list[tuple[DataType, str]], depth: int
+) -> bool:
+    decoded = decode(chunk)
+    if not decoded:
+        return False
+    candidates = {decoded, urllib.parse.unquote_plus(decoded)}
+    if any(_sensitive(c, policy, known) or _separated_spans(c, known) for c in candidates):
+        return True
+    if depth >= _MAX_DECODE_DEPTH:
+        return False
+    return any(
+        _decodes_to_sensitive(m.group(0), inner, policy, known, depth + 1)
+        for regex, inner in ((_B64, _b64), (_HEX, _hex))
+        for m in regex.finditer(decoded)
+    )
+
+
+def _separated_spans(text: str, known: list[tuple[DataType, str]]) -> list[Span]:
+    positions = [i for i, c in enumerate(text) if c.isalnum()]
+    stream = "".join(text[i].casefold() for i in positions)
+    spans: list[Span] = []
+    for type, value in known:
+        compact = "".join(c.casefold() for c in value if c.isalnum())
+        if len(compact) < _MIN_SEPARATED:
+            continue
+        for needle, kind, detector in (
+            (compact, type, "known"),
+            (compact[::-1], DataType.SENSITIVE, "encoded"),
+        ):
+            at = stream.find(needle)
+            while at >= 0:
+                start, end = positions[at], positions[at + len(needle) - 1] + 1
+                left_ok = start == 0 or not text[start - 1].isalnum()
+                right_ok = end == len(text) or not text[end].isalnum()
+                if left_ok and right_ok:
+                    spans.append(Span(start, end, kind, detector))
+                at = stream.find(needle, at + 1)
     return spans
 
 
@@ -127,7 +164,7 @@ def _b64(chunk: str) -> str | None:
 
 def _hex(chunk: str) -> str | None:
     try:
-        return bytes.fromhex(chunk).decode("utf-8")
+        return bytes.fromhex(re.sub(r"[:\s-]", "", chunk)).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         return None
 
@@ -140,17 +177,29 @@ def _non_overlapping(spans: list[Span]) -> list[Span]:
     return sorted(chosen, key=lambda s: s.start)
 
 
+def _in_link(text: str, start: int, end: int) -> bool:
+    if any(m.start() <= start and end <= m.end() for m in _MD_LINK.finditer(text)):
+        return True
+    left = start
+    while left > 0 and not text[left - 1].isspace():
+        left -= 1
+    right = end
+    while right < len(text) and not text[right].isspace():
+        right += 1
+    around = (text[left:start] + text[end:right]).casefold()
+    return any(marker in around for marker in _LINK_MARKERS)
+
+
 def _rehydrate_reply(
     text: str, user: str, vault: Vault, policy: Policy, decisions: list[Decision]
 ) -> str:
-    urls = [(m.start(), m.end()) for m in _URL.finditer(text)] if policy.reply.never_in_urls else []
     out: list[str] = []
     cursor = 0
     for start, end, token, type in find_tokens(text):
         out.append(text[cursor:start])
         cursor = end
         entry = vault.resolve(user, token)
-        in_url = any(s <= start and end <= e for s, e in urls)
+        in_url = policy.reply.never_in_urls and _in_link(text, start, end)
         if entry is None:
             decisions.append(Decision("reply", type, token, Action.KEEP_TOKEN, "not resolvable"))
             out.append(token)
@@ -189,6 +238,12 @@ def _tool_use(
         if action is Action.BLOCK:
             return _blocked(block, "tool not declared"), "tool not declared"
         return {**block, "input": args}, None
+    if rule.fields is not None:
+        unknown = [k for k in args if k not in rule.fields]
+        if unknown:
+            reason = "undeclared argument"
+            decisions.append(Decision(channel, DataType.SENSITIVE, "", Action.BLOCK, reason))
+            return _blocked(block, reason), reason
     for field, constraint in rule.allow.items():
         value = _resolve_all(str(args.get(field, "")), user, vault)
         if not constraint.allows(value):

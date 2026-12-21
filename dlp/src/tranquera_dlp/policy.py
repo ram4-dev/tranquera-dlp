@@ -1,5 +1,6 @@
 import logging
 import re
+from email.utils import getaddresses
 from enum import StrEnum
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,9 +30,14 @@ class Constraint(_Strict):
 
     def allows(self, value: str) -> bool:
         if self.domains is not None:
-            domain = value.rsplit("@", 1)[-1].strip().lower() if "@" in value else ""
-            if domain not in {d.lower() for d in self.domains}:
+            addresses = [a for _, a in getaddresses([value]) if a]
+            allowed = {d.lower() for d in self.domains}
+            if not addresses or len(addresses) != value.count("@"):
                 return False
+            for address in addresses:
+                local, _, domain = address.rpartition("@")
+                if not local or domain.lower() not in allowed:
+                    return False
         if self.hosts is not None:
             host = (urlsplit(value).hostname or "").lower()
             if host not in {h.lower() for h in self.hosts}:
@@ -42,6 +48,7 @@ class Constraint(_Strict):
 class ToolRule(_Strict):
     rehydrate: list[DataType] = Field(default_factory=list)
     allow: dict[str, Constraint] = Field(default_factory=dict)
+    fields: list[str] | None = None
 
 
 class ReplyRule(_Strict):

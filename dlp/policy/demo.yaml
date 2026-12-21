@@ -28,11 +28,13 @@ tools:
     rehydrate: [EMAIL, PERSON]
   send_email:
     rehydrate: [EMAIL, PERSON, PHONE, ADDRESS]
+    fields: [to, subject, body]
     allow:
       to:
         domains: [empresa.example]
   http_fetch:
     rehydrate: [SECRET]
+    fields: [url, headers]
     allow:
       url:
         hosts: [api.vendor.example]
