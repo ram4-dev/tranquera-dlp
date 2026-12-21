@@ -1,6 +1,6 @@
 # Tranquera DLP entry points. Requires uv (https://docs.astral.sh/uv/).
 
-.PHONY: eval eval-tagger demo demo-real proxy expected
+.PHONY: eval eval-tagger demo demo-real expected
 
 # Full suite on a clean clone, no API keys: lint, tests and the leak report.
 eval:

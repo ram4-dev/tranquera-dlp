@@ -8,7 +8,7 @@ Built for the Drawerrr [AI data leakage safety challenge](https://www.drawerrr.c
 
 ## Quick start
 
-Requires [`uv`](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. No API keys and no network access are needed for the evaluation.
+Requires [`uv`](https://docs.astral.sh/uv/) and Python 3.12 or 3.13. Once dependencies are installed (`uv sync`, from PyPI), the evaluation needs no API keys and no network access.
 
 ```sh
 make eval    # lint, tests, and the leak report in dlp/reports/latest/results.md
