@@ -17,7 +17,7 @@ _MD_LINK = re.compile(r"!?\[[^\]]*\]\([^)]*\)")
 _LINK_MARKERS = ("/", "?", "=", "&", "%", "#", "www.", "mailto:")
 _B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
 _HEX = re.compile(r"(?:(?:0x|\\x)?[0-9a-fA-F]{2}[:\s,-]?){8,}", re.IGNORECASE)
-_PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2}){4,}")
+_PERCENT = re.compile(r"[A-Za-z0-9%+._~@-]*%[0-9A-Fa-f]{2}[A-Za-z0-9%+._~@ -]*")
 _MAX_DECODE_DEPTH = 3
 _MIN_SEPARATED = 6
 
@@ -106,6 +106,51 @@ def _encoded_spans(text: str, policy: Policy, known: list[tuple[DataType, str]])
                 spans.append(Span(start, start + len(variant), DataType.SENSITIVE, "encoded"))
                 start = text.find(variant, start + 1)
     spans.extend(_separated_spans(text, known))
+    spans.extend(_percent_view_spans(text, policy, known))
+    return spans
+
+
+def _percent_view(text: str) -> tuple[str, list[int], list[int]]:
+    chars: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    i = 0
+    while i < len(text):
+        j = i
+        raw = bytearray()
+        while j + 2 < len(text) + 1 and text[j] == "%" and _is_hex(text[j + 1 : j + 3]):
+            raw.append(int(text[j + 1 : j + 3], 16))
+            j += 3
+        if raw:
+            decoded = raw.decode("utf-8", errors="replace")
+            chars.extend(decoded)
+            starts.extend([i] * len(decoded))
+            ends.extend([j] * len(decoded))
+            i = j
+            continue
+        chars.append(" " if text[i] == "+" else text[i])
+        starts.append(i)
+        ends.append(i + 1)
+        i += 1
+    return "".join(chars), starts, ends
+
+
+def _is_hex(pair: str) -> bool:
+    return len(pair) == 2 and all(c in "0123456789abcdefABCDEF" for c in pair)
+
+
+def _percent_view_spans(text: str, policy: Policy, known: list[tuple[DataType, str]]) -> list[Span]:
+    if "%" not in text:
+        return []
+    view, starts, ends = _percent_view(text)
+    if view == text:
+        return []
+    found = [*detect_with_known(view, policy.detection, known), *_separated_spans(view, known)]
+    spans: list[Span] = []
+    for span in found:
+        start, end = starts[span.start], ends[span.end - 1]
+        if "%" in text[start:end]:
+            spans.append(Span(start, end, DataType.SENSITIVE, "encoded"))
     return spans
 
 
@@ -173,7 +218,7 @@ def _hex(chunk: str) -> str | None:
 
 def _percent(chunk: str) -> str | None:
     try:
-        return urllib.parse.unquote(chunk, errors="strict")
+        return urllib.parse.unquote_plus(chunk, errors="strict")
     except UnicodeDecodeError:
         return None
 
